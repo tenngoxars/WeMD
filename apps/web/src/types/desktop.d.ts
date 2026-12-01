@@ -28,6 +28,7 @@ export interface DesktopBridge {
       mime?: string;
       error?: string;
     }>;
+    resolveImageUrl?: (filePath: string) => string;
     createFile: (payload: { filename?: string; content?: string }) => Promise<{
       success: boolean;
       filePath?: string;

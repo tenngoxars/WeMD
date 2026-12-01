@@ -35,6 +35,7 @@ export interface DesktopFsBridge {
       mime?: string;
       error?: string;
     }>;
+    resolveImageUrl?: (path: string) => string;
     createFile: (payload: {
       filename?: string;
       content?: string;

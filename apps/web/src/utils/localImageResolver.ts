@@ -77,10 +77,20 @@ export function resolveLocalImagePath(src: string, baseDir: string): string {
   return normalizePath(base ? `${base}/${value}` : value);
 }
 
-// 将 html 片段中指向本地图片的 <img> src 改写为 wemd-file:// 协议地址
+// 将本地图片绝对路径转为桌面端自定义协议地址；桌面桥可按平台覆盖 URL 形态（如 Tauri Windows）
+export function toLocalImageUrl(
+  absolutePath: string,
+  resolveUrl?: (filePath: string) => string,
+): string {
+  if (resolveUrl) return resolveUrl(absolutePath);
+  return `wemd-file://local/${encodeURIComponent(absolutePath)}`;
+}
+
+// 将 html 片段中指向本地图片的 <img> src 改写为桌面端协议地址
 export function rewriteLocalImagesInHtml(
   html: string,
   baseDir: string,
+  resolveUrl?: (filePath: string) => string,
 ): string {
   if (!html || !baseDir) return html;
   const container = document.createElement("div");
@@ -91,10 +101,7 @@ export function rewriteLocalImagesInHtml(
     const src = img.getAttribute("src");
     if (!src || !isLocalImageSrc(src)) return;
     const absolutePath = resolveLocalImagePath(src, baseDir);
-    img.setAttribute(
-      "src",
-      `wemd-file://local/${encodeURIComponent(absolutePath)}`,
-    );
+    img.setAttribute("src", toLocalImageUrl(absolutePath, resolveUrl));
     changed = true;
   });
 

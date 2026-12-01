@@ -75,11 +75,10 @@ export function MarkdownPreview({
 }: MarkdownPreviewProps) {
   const { markdown } = useEditorStore();
   const currentFilePath = useFileStore((state) => state.currentFile?.path);
-  // Electron 工作区模式下，以当前文件所在目录作为本地图片的解析基准
+  const desktop = getDesktop();
+  // 桌面端工作区模式下，以当前文件所在目录作为本地图片的解析基准
   const localImageBaseDir =
-    typeof window !== "undefined" && window.electron && currentFilePath
-      ? dirnameOf(currentFilePath)
-      : null;
+    desktop && currentFilePath ? dirnameOf(currentFilePath) : null;
   const { themeId: theme, customCSS, getThemeCSS } = useThemeStore();
   const uiTheme = useUITheme((state) => state.theme);
   const [html, setHtml] = useState("");
@@ -157,9 +156,13 @@ export function MarkdownPreview({
     // 预览模式不使用内联样式，直接注入 style 标签，大幅降低内存占用
     const styledHtml = processHtml(previewHtml, css, false);
 
-    // 本地图片改写成 wemd-file:// 协议地址，预览才能加载工作区内的图片
+    // 本地图片改写成桌面端自定义协议地址，预览才能加载工作区内的图片
     const finalHtml = localImageBaseDir
-      ? rewriteLocalImagesInHtml(styledHtml, localImageBaseDir)
+      ? rewriteLocalImagesInHtml(
+          styledHtml,
+          localImageBaseDir,
+          desktop?.fs.resolveImageUrl,
+        )
       : styledHtml;
 
     setHtml(finalHtml);
@@ -172,6 +175,7 @@ export function MarkdownPreview({
     uiTheme,
     linkToFootnoteEnabled,
     localImageBaseDir,
+    desktop,
   ]);
 
   const mermaidTheme = designerVars?.mermaidTheme || "base";

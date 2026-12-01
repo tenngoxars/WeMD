@@ -43,9 +43,10 @@ import { AI_SETTINGS_OPEN_EVENT } from "../../services/ai/aiConfig";
 
 interface HeaderProps {
   onExportLongImage: () => void;
+  onSaveFile?: (showToast?: boolean) => Promise<void>;
 }
 
-export function Header({ onExportLongImage }: HeaderProps) {
+export function Header({ onExportLongImage, onSaveFile }: HeaderProps) {
   const { copyToWechat, copyAsHtml, downloadHtml } = useEditorStore();
   const [showThemePanel, setShowThemePanel] = useState(false);
   const [showStorageModal, setShowStorageModal] = useState(false);
@@ -61,11 +62,11 @@ export function Header({ onExportLongImage }: HeaderProps) {
   const setTheme = useUITheme((state) => state.setTheme);
   const { isDesktop, isWindows, platform } = useWindowControls();
   const {
-    isElectronEnv,
+    isDesktopEnv,
     canUploadLocalImages,
     uploadingLocalImages,
     uploadLocalImages,
-  } = useLocalImageUpload();
+  } = useLocalImageUpload({ saveFile: onSaveFile });
   const localImageUploadTitle = canUploadLocalImages
     ? "一键上传文档中的本地图片到图床，并替换为在线链接"
     : "打开一个本地 Markdown 文件后，可批量上传其中的本地图片";
@@ -208,7 +209,7 @@ export function Header({ onExportLongImage }: HeaderProps) {
             >
               图床设置
             </button>
-            {isElectronEnv && (
+            {isDesktopEnv && (
               <button
                 className="header-nav-button"
                 onClick={uploadLocalImages}

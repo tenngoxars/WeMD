@@ -1,3 +1,5 @@
+import { parser as markdownSyntaxParser } from "@lezer/markdown";
+import { getDesktop } from "../../lib/platformAdapter";
 import {
   isLocalImageSrc,
   resolveLocalImagePath,
@@ -39,32 +41,91 @@ export interface UploadLocalImagesDeps {
   onProgress?: (done: number, total: number) => void;
 }
 
-// 扫描 markdown 中的本地图片引用，按解析后的绝对路径去重
+interface MarkdownImageMatch {
+  from: number;
+  to: number;
+  openEnd: number;
+  tailStart: number;
+  src: string;
+}
+
+// 将围栏代码块、缩进代码块、行内代码与转义符替换成等长空白，保持 UTF-16 下标与原文一致
+function maskMarkdownCode(markdown: string): string {
+  const ranges: Array<{ from: number; to: number }> = [];
+  markdownSyntaxParser.parse(markdown).iterate({
+    enter(node) {
+      if (
+        node.name === "FencedCode" ||
+        node.name === "CodeBlock" ||
+        node.name === "InlineCode" ||
+        node.name === "Escape"
+      ) {
+        ranges.push({ from: node.from, to: node.to });
+        return false;
+      }
+    },
+  });
+  if (ranges.length === 0) return markdown;
+
+  const chunks: string[] = [];
+  let cursor = 0;
+  for (const { from, to } of ranges) {
+    if (from < cursor) continue;
+    chunks.push(markdown.slice(cursor, from));
+    chunks.push(markdown.slice(from, to).replace(/[^\r\n]/g, " "));
+    cursor = to;
+  }
+  chunks.push(markdown.slice(cursor));
+  return chunks.join("");
+}
+
+function scanLocalImageMatches(markdown: string): MarkdownImageMatch[] {
+  const masked = maskMarkdownCode(markdown);
+  const pattern = new RegExp(IMAGE_PATTERN.source, "g");
+  const matches: MarkdownImageMatch[] = [];
+
+  let match: RegExpExecArray | null;
+  while ((match = pattern.exec(masked)) !== null) {
+    const src = (match[2] ?? match[3] ?? "").trim();
+    if (!src || !isLocalImageSrc(src)) continue;
+
+    const from = match.index;
+    const to = from + match[0].length;
+    const openEnd = from + match[1].length;
+    const tailLength = (match[4]?.length ?? 0) + match[5].length;
+    matches.push({
+      from,
+      to,
+      openEnd,
+      tailStart: to - tailLength,
+      src,
+    });
+  }
+
+  return matches;
+}
+
+// 扫描 markdown 中的本地图片引用（自动跳过代码块与行内代码），按解析后的绝对路径去重
 export function collectLocalImageRefs(
   markdown: string,
   baseDir: string,
 ): LocalImageRef[] {
   const refs: LocalImageRef[] = [];
   const byPath = new Map<string, LocalImageRef>();
-  const pattern = new RegExp(IMAGE_PATTERN.source, "g");
 
-  let match: RegExpExecArray | null;
-  while ((match = pattern.exec(markdown)) !== null) {
-    const src = (match[2] ?? match[3] ?? "").trim();
-    if (!src || !isLocalImageSrc(src)) continue;
-
-    const absPath = resolveLocalImagePath(src, baseDir);
+  for (const item of scanLocalImageMatches(markdown)) {
+    const absPath = resolveLocalImagePath(item.src, baseDir);
     const existing = byPath.get(absPath);
     if (existing) {
-      if (!existing.srcs.includes(src)) existing.srcs.push(src);
+      if (!existing.srcs.includes(item.src)) existing.srcs.push(item.src);
       continue;
     }
 
     const ref: LocalImageRef = {
-      fullMatch: match[0],
-      src,
+      fullMatch: markdown.slice(item.from, item.to),
+      src: item.src,
       absPath,
-      srcs: [src],
+      srcs: [item.src],
     };
     byPath.set(absPath, ref);
     refs.push(ref);
@@ -95,14 +156,14 @@ function basenameOf(filePath: string): string {
 const defaultReadImage: NonNullable<UploadLocalImagesDeps["readImage"]> = (
   absPath,
 ) => {
-  const electron = typeof window !== "undefined" ? window.electron : undefined;
-  if (!electron?.fs?.readImage) {
+  const readImage = getDesktop()?.fs.readImage;
+  if (!readImage) {
     return Promise.resolve({
       success: false,
       error: "当前环境不支持读取本地图片",
     });
   }
-  return electron.fs.readImage(absPath);
+  return readImage(absPath);
 };
 
 const defaultUpload: NonNullable<UploadLocalImagesDeps["upload"]> = async (
@@ -112,7 +173,7 @@ const defaultUpload: NonNullable<UploadLocalImagesDeps["upload"]> = async (
   return result.url;
 };
 
-// 把 markdown 里所有本地图片上传到图床，并把 src 替换为在线链接
+// 把 markdown 里所有本地图片上传到图床，并把代码块以外的真实图片 src 替换为在线链接
 export async function uploadLocalImagesInMarkdown(
   markdown: string,
   baseDir: string,
@@ -121,11 +182,12 @@ export async function uploadLocalImagesInMarkdown(
   const readImage = deps.readImage ?? defaultReadImage;
   const upload = deps.upload ?? defaultUpload;
 
-  const refs = collectLocalImageRefs(markdown, baseDir);
-  if (refs.length === 0) {
+  const matches = scanLocalImageMatches(markdown);
+  if (matches.length === 0) {
     return { markdown, uploaded: 0, failed: [] };
   }
 
+  const refs = collectLocalImageRefs(markdown, baseDir);
   const urlByPath = new Map<string, string>();
   const failed: LocalImageUploadFailure[] = [];
   let done = 0;
@@ -157,7 +219,7 @@ export async function uploadLocalImagesInMarkdown(
     return { markdown, uploaded: 0, failed };
   }
 
-  // 按 collect 时记录的 src 原文替换，同一 src 多处引用一并替换
+  // 按 collect 时记录的 src 原文替换，仅作用于非代码区匹配到的真实图片范围
   const urlBySrc = new Map<string, string>();
   for (const ref of refs) {
     const url = urlByPath.get(ref.absPath);
@@ -167,22 +229,21 @@ export async function uploadLocalImagesInMarkdown(
     }
   }
 
-  const nextMarkdown = markdown.replace(
-    new RegExp(IMAGE_PATTERN.source, "g"),
-    (
-      full: string,
-      open: string,
-      angleSrc: string | undefined,
-      plainSrc: string | undefined,
-      title: string | undefined,
-      close: string,
-    ) => {
-      const src = (angleSrc ?? plainSrc ?? "").trim();
-      const url = urlBySrc.get(src);
-      if (!url) return full;
-      return `${open}${url}${title ?? ""}${close}`;
-    },
-  );
+  const chunks: string[] = [];
+  let cursor = 0;
+  for (const item of matches) {
+    const url = urlBySrc.get(item.src);
+    if (!url) continue;
+    chunks.push(markdown.slice(cursor, item.openEnd));
+    chunks.push(url);
+    chunks.push(markdown.slice(item.tailStart, item.to));
+    cursor = item.to;
+  }
+  chunks.push(markdown.slice(cursor));
 
-  return { markdown: nextMarkdown, uploaded: urlByPath.size, failed };
+  return {
+    markdown: chunks.join(""),
+    uploaded: urlByPath.size,
+    failed,
+  };
 }

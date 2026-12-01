@@ -4,15 +4,20 @@ import {
   isLocalImageSrc,
   resolveLocalImagePath,
   rewriteLocalImagesInHtml,
+  toLocalImageUrl,
 } from "../../utils/localImageResolver";
 
 describe("isLocalImageSrc", () => {
   it("http/https/data/blob/wemd-file/锚点/协议相对 都视为非本地", () => {
     expect(isLocalImageSrc("http://a.com/x.png")).toBe(false);
+    expect(
+      isLocalImageSrc("http://wemd-file.localhost/C%3A%2Fws%2Fa.png"),
+    ).toBe(false);
     expect(isLocalImageSrc("https://a.com/x.png")).toBe(false);
     expect(isLocalImageSrc("data:image/png;base64,AAA")).toBe(false);
     expect(isLocalImageSrc("blob:https://a.com/id")).toBe(false);
     expect(isLocalImageSrc("wemd-file://local/xxx")).toBe(false);
+    expect(isLocalImageSrc("wemd-file://localhost/xxx")).toBe(false);
     expect(isLocalImageSrc("#anchor")).toBe(false);
     expect(isLocalImageSrc("//cdn.com/x.png")).toBe(false);
   });
@@ -90,16 +95,30 @@ describe("resolveLocalImagePath", () => {
   });
 });
 
-describe("rewriteLocalImagesInHtml", () => {
+describe("toLocalImageUrl & rewriteLocalImagesInHtml", () => {
   const baseDir = "C:/ws/post";
 
-  it("本地图片改写为 wemd-file:// 协议地址", () => {
+  it("默认改写为 wemd-file://local/<encoded> 协议地址", () => {
     const html = '<p><img src="./images/a.png" alt="a"></p>';
     const out = rewriteLocalImagesInHtml(html, baseDir);
     expect(out).toContain(
       `src="wemd-file://local/${encodeURIComponent("C:/ws/post/images/a.png")}"`,
     );
     expect(out).toContain('alt="a"');
+  });
+
+  it("支持传入自定义协议解析器（如 Tauri Windows 的 http://wemd-file.localhost/）", () => {
+    const tauriWinResolve = (p: string) =>
+      `http://wemd-file.localhost/${encodeURIComponent(p)}`;
+    expect(toLocalImageUrl("C:/ws/post/a.png", tauriWinResolve)).toBe(
+      `http://wemd-file.localhost/${encodeURIComponent("C:/ws/post/a.png")}`,
+    );
+
+    const html = '<p><img src="./images/a.png" alt="a"></p>';
+    const out = rewriteLocalImagesInHtml(html, baseDir, tauriWinResolve);
+    expect(out).toContain(
+      `src="http://wemd-file.localhost/${encodeURIComponent("C:/ws/post/images/a.png")}"`,
+    );
   });
 
   it("http 与 data: 图片不改写", () => {
