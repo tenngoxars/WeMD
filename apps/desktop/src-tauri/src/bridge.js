@@ -102,6 +102,8 @@
       setWorkspace: (dir) => invoke("workspace_set", { dir }),
       listFiles: (dir) => invoke("file_list", { dir: dir ?? null }),
       readFile: (filePath) => invoke("file_read", { filePath }),
+      readImage: (filePath) => invoke("file_read_image", { filePath: filePath ?? "" }),
+      resolveImageUrl: (filePath) => window.__TAURI__.core.convertFileSrc(filePath, "wemd-file"),
       createFile: (payload) => invoke("file_create", { payload: payload ?? {} }),
       saveFile: (payload) => invoke("file_save", { payload }),
       renameFile: (payload) => invoke("file_rename", { payload: payload ?? {} }),

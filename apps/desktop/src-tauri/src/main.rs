@@ -7,6 +7,7 @@ mod clipboard;
 mod download;
 mod files;
 mod folders;
+mod images;
 mod migration;
 // 菜单只在 macOS 安装，其余平台仍参与编译检查
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
@@ -58,7 +59,20 @@ fn main() {
         .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
-        .manage(files::Workspace::default());
+        .manage(files::Workspace::default())
+        .register_asynchronous_uri_scheme_protocol(
+            images::LOCAL_FILE_SCHEME,
+            |ctx, request, responder| {
+                let root = ctx
+                    .app_handle()
+                    .try_state::<files::Workspace>()
+                    .and_then(|ws| ws.get());
+                let raw_path = request.uri().path().to_string();
+                tauri::async_runtime::spawn_blocking(move || {
+                    responder.respond(images::serve_protocol_request(root.as_deref(), &raw_path));
+                });
+            },
+        );
     #[cfg(target_os = "macos")]
     let builder = builder.menu(menu::build).on_menu_event(menu::on_event);
     builder
@@ -67,6 +81,7 @@ fn main() {
             files::workspace_set,
             files::file_list,
             files::file_read,
+            images::file_read_image,
             files::file_create,
             files::file_save,
             files::file_rename,
