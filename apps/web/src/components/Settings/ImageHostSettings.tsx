@@ -8,7 +8,6 @@ import {
   QiniuPanel,
   S3Panel,
   TencentPanel,
-  WechatPanel,
   type HostTestResult,
 } from "./ImageHostSettingsPanels";
 import "./ImageHostSettings.css";
@@ -21,7 +20,6 @@ interface AllConfigs {
     aliyun?: any;
     tencent?: any;
     s3?: any;
-    wechat?: any;
   };
 }
 
@@ -79,12 +77,7 @@ export function ImageHostSettings() {
       setTestResult(
         valid
           ? { status: "success", message: "配置有效" }
-          : {
-              status: "error",
-              message: manager.lastError
-                ? `配置无效：${manager.lastError}`
-                : "配置无效",
-            },
+          : { status: "error", message: "配置无效" },
       );
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
@@ -121,9 +114,7 @@ export function ImageHostSettings() {
       } else {
         setTestResult({
           status: "error",
-          message: manager.lastError
-            ? `无法启用：${manager.lastError}`
-            : "无法启用：图床连接测试失败，请检查配置",
+          message: "无法启用：图床连接测试失败，请检查配置",
         });
       }
     } catch (error: unknown) {
@@ -144,9 +135,7 @@ export function ImageHostSettings() {
                 ? "腾讯云 COS"
                 : type === "s3"
                   ? "S3 图床"
-                  : type === "wechat"
-                    ? "微信图床"
-                    : "七牛云图床"
+                  : "七牛云图床"
           }`;
       }
     }
@@ -203,17 +192,6 @@ export function ImageHostSettings() {
 
         {viewingConfig.type === "s3" && (
           <S3Panel
-            activeType={activeType}
-            viewingConfig={viewingConfig}
-            testResult={testResult}
-            onConfigChange={handleConfigChange}
-            onTestConnection={testConnection}
-            onActivate={handleActivate}
-          />
-        )}
-
-        {viewingConfig.type === "wechat" && (
-          <WechatPanel
             activeType={activeType}
             viewingConfig={viewingConfig}
             testResult={testResult}
