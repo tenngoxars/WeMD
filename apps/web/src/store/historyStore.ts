@@ -1,33 +1,36 @@
 // 历史记录状态管理（使用 IndexedDB 持久化）
+// 列表只放元数据，内存里只保留当前文章的正文，篇数不设上限
 import { create } from "zustand";
-import { useEditorStore } from "./editorStore";
 import {
-  addHistoryToDb,
   clearHistoryDb,
   deleteHistoryFromDb,
-  loadHistoryFromDb,
-  updateHistoryInDb,
+  getHistoryFromDb,
+  loadHistoryMetaFromDb,
+  putHistoryToDb,
+  toMeta,
 } from "./historyDb";
-import type { HistorySnapshot, HistorySnapshotInput } from "./historyTypes";
-import { normalizeMarkdownFileName } from "../utils/fileName";
+import type {
+  HistoryMeta,
+  HistorySnapshot,
+  HistorySnapshotInput,
+} from "./historyTypes";
 
-export type { HistorySnapshot } from "./historyTypes";
+export type { HistoryMeta, HistorySnapshot } from "./historyTypes";
 
-const MAX_HISTORY_ENTRIES = 30;
-
+// 写入类操作在 IndexedDB 写失败时抛出，且不改内存状态，当前正文仍留在编辑器里
 interface HistoryStore {
-  history: HistorySnapshot[];
+  history: HistoryMeta[];
+  /** 当前文章的完整内容，id 始终等于 activeId */
+  active: HistorySnapshot | null;
   loading: boolean;
   filter: string;
   activeId: string | null;
 
   loadHistory: () => Promise<void>;
   setFilter: (value: string) => void;
-  setActiveId: (id: string | null) => void;
-  saveSnapshot: (
-    data: HistorySnapshotInput,
-    options?: { force?: boolean },
-  ) => Promise<HistorySnapshot | null>;
+  /** 读取正文并设为当前文章 */
+  openEntry: (id: string) => Promise<HistorySnapshot | null>;
+  saveSnapshot: (data: HistorySnapshotInput) => Promise<HistorySnapshot | null>;
   persistActiveSnapshot: (
     data: Omit<HistorySnapshotInput, "title"> & { title?: string },
   ) => Promise<HistorySnapshot | null>;
@@ -35,37 +38,6 @@ interface HistoryStore {
   clearHistory: () => Promise<void>;
   updateTitle: (id: string, title: string) => Promise<void>;
 }
-
-type ElectronFileAPI = {
-  deleteFiles?: (paths: string[]) => Promise<{ success: boolean }>;
-  renameFile?: (
-    from: string,
-    to: string,
-  ) => Promise<{ success: boolean; filePath?: string; error?: string }>;
-  fileExists?: (path: string) => Promise<{ success: boolean; exists: boolean }>;
-};
-
-const getElectronFile = (): ElectronFileAPI | null => {
-  if (typeof window === "undefined") return null;
-  const electron = (
-    window as typeof window & { electron?: { file?: ElectronFileAPI } }
-  ).electron;
-  return electron?.file ?? null;
-};
-
-const splitPath = (filePath: string) => {
-  const last = Math.max(filePath.lastIndexOf("/"), filePath.lastIndexOf("\\"));
-  const dir = last >= 0 ? filePath.slice(0, last) : "";
-  const base = last >= 0 ? filePath.slice(last + 1) : filePath;
-  const sep = filePath.includes("\\") ? "\\" : "/";
-  return { dir, base, sep };
-};
-
-const joinPath = (dir: string, name: string, sep: string) => {
-  if (!dir) return name;
-  if (dir.endsWith(sep)) return `${dir}${name}`;
-  return `${dir}${sep}${name}`;
-};
 
 function createSnapshot(data: HistorySnapshotInput): HistorySnapshot {
   const randomId =
@@ -79,18 +51,6 @@ function createSnapshot(data: HistorySnapshotInput): HistorySnapshot {
     createdAt: now,
     savedAt: now,
   };
-}
-
-function isSameSnapshot(a?: HistorySnapshot, b?: HistorySnapshotInput) {
-  if (!a || !b) return false;
-  return (
-    a.markdown === b.markdown &&
-    a.theme === b.theme &&
-    a.themeName === b.themeName &&
-    a.customCSS === b.customCSS &&
-    a.title === (b.title?.trim() || "未命名文章") &&
-    a.filePath === b.filePath
-  );
 }
 
 function hasChanges(
@@ -115,114 +75,68 @@ function hasChanges(
 }
 
 export const useHistoryStore = create<HistoryStore>((set, get) => {
-  const refreshOrder = (entries: HistorySnapshot[]) =>
-    [...entries].sort(
-      (a, b) => new Date(b.savedAt).getTime() - new Date(a.savedAt).getTime(),
-    );
-
-  const deleteFiles = async (paths: string[]) => {
-    if (typeof window === "undefined") return;
-    const electronFile = getElectronFile();
-    if (!electronFile?.deleteFiles) return;
-    const valid = paths.filter(Boolean);
-    if (valid.length === 0) return;
-    try {
-      await electronFile.deleteFiles(valid);
-    } catch (error) {
-      console.error("[History] delete files failed", error);
-    }
-  };
-
-  const pruneMissingFiles = async (entries: HistorySnapshot[]) => {
-    const electronFile = getElectronFile();
-    const checkFile = electronFile?.fileExists;
-    if (!checkFile) return entries;
-    const checks = await Promise.all(
-      entries.map((entry) =>
-        entry.filePath
-          ? checkFile(entry.filePath).catch(() => ({ exists: true }))
-          : Promise.resolve({ exists: true }),
-      ),
-    );
-    const remaining: HistorySnapshot[] = [];
-    const removed: HistorySnapshot[] = [];
-    entries.forEach((entry, idx) => {
-      const exists = entry.filePath ? checks[idx]?.exists !== false : true;
-      if (exists) {
-        remaining.push(entry);
-      } else {
-        removed.push(entry);
-      }
-    });
-    if (removed.length) {
-      await Promise.all(removed.map((entry) => deleteHistoryFromDb(entry.id)));
-    }
-    return remaining;
-  };
-
   const updateEntryState = async (
     id: string,
-    updates: Partial<HistorySnapshot>,
+    updates: Partial<HistorySnapshotInput>,
   ) => {
-    const entries = get().history;
-    const index = entries.findIndex((entry) => entry.id === id);
-    if (index === -1) return null;
-    if (!hasChanges(entries[index], updates)) {
-      return entries[index];
-    }
+    const { active } = get();
+    const current = active?.id === id ? active : await getHistoryFromDb(id);
+    if (!current) return null;
+    if (!hasChanges(current, updates)) return current;
     const updated: HistorySnapshot = {
-      ...entries[index],
+      ...current,
       ...updates,
-      savedAt: updates.savedAt ?? new Date().toISOString(),
+      savedAt: new Date().toISOString(),
     };
-    await updateHistoryInDb(updated);
-    const nextHistory = refreshOrder(
-      entries.map((entry, idx) => (idx === index ? updated : entry)),
-    );
-    set({ history: nextHistory });
+    await putHistoryToDb(updated);
+    // savedAt 刚刷新，一定是最新的一条，直接移到列表顶部
+    set((state) => ({
+      history: [
+        toMeta(updated),
+        ...state.history.filter((entry) => entry.id !== id),
+      ],
+      active: state.active?.id === id ? updated : state.active,
+    }));
     return updated;
   };
 
   return {
     history: [],
+    active: null,
     loading: true,
     filter: "",
     activeId: null,
     loadHistory: async () => {
       set({ loading: true });
-      let history = refreshOrder(await loadHistoryFromDb());
-      history = await pruneMissingFiles(history);
-      set({ history, loading: false, activeId: history[0]?.id ?? null });
+      const history = await loadHistoryMetaFromDb();
+      const active = history[0] ? await getHistoryFromDb(history[0].id) : null;
+      set({ history, active, activeId: active?.id ?? null, loading: false });
     },
     setFilter: (value) => set({ filter: value }),
-    setActiveId: (id) => set({ activeId: id }),
-    saveSnapshot: async (data, options) => {
+    openEntry: async (id) => {
+      const { active } = get();
+      if (active?.id === id) return active;
+      const entry = await getHistoryFromDb(id);
+      if (entry) set({ active: entry, activeId: entry.id });
+      return entry;
+    },
+    saveSnapshot: async (data) => {
       if (!data.markdown.trim()) return null;
-      const history = get().history;
-      const latestHistory = history[0];
-      const shouldCreateHistory =
-        options?.force || !isSameSnapshot(latestHistory, data);
-
-      if (shouldCreateHistory) {
-        const historyEntry = createSnapshot({
-          ...data,
-          title: data.title?.trim() || "未命名文章",
-          themeName: data.themeName || "默认主题",
-        });
-        await addHistoryToDb(historyEntry);
-        const nextHistory = refreshOrder([historyEntry, ...history]).slice(
-          0,
-          MAX_HISTORY_ENTRIES,
-        );
-        set({ history: nextHistory, activeId: historyEntry.id });
-        return historyEntry;
-      }
-      return null;
+      const entry = createSnapshot({
+        ...data,
+        title: data.title?.trim() || "未命名文章",
+        themeName: data.themeName || "默认主题",
+      });
+      await putHistoryToDb(entry);
+      set((state) => ({
+        history: [toMeta(entry), ...state.history],
+        active: entry,
+        activeId: entry.id,
+      }));
+      return entry;
     },
     persistActiveSnapshot: async (data) => {
-      const id = get().activeId;
-      if (!id) return null;
-      const entry = get().history.find((item) => item.id === id);
+      const entry = get().active;
       if (!entry) return null;
       const title = data.title?.trim() || entry.title || "未命名文章";
       const payload = {
@@ -231,67 +145,24 @@ export const useHistoryStore = create<HistoryStore>((set, get) => {
         themeName: data.themeName ?? entry.themeName,
       };
       if (!hasChanges(entry, payload)) return entry;
-      return updateEntryState(id, payload);
+      return updateEntryState(entry.id, payload);
     },
     deleteEntry: async (id) => {
-      const entry = get().history.find((item) => item.id === id);
-      if (entry?.filePath) {
-        await deleteFiles([entry.filePath]);
-      }
       await deleteHistoryFromDb(id);
-      const nextHistory = get()
-        .history.filter((entry) => entry.id !== id)
-        .slice(0, MAX_HISTORY_ENTRIES);
-      const nextActive =
-        get().activeId === id ? (nextHistory[0]?.id ?? null) : get().activeId;
-      set({ history: nextHistory, activeId: nextActive });
+      const history = get().history.filter((entry) => entry.id !== id);
+      if (get().activeId !== id) {
+        set({ history });
+        return;
+      }
+      const next = history[0] ? await getHistoryFromDb(history[0].id) : null;
+      set({ history, active: next, activeId: next?.id ?? null });
     },
     clearHistory: async () => {
-      const filePaths = get()
-        .history.map((entry) => entry.filePath)
-        .filter((p): p is string => !!p);
-      await deleteFiles(filePaths);
       await clearHistoryDb();
-      set({ history: [], activeId: null });
+      set({ history: [], active: null, activeId: null });
     },
     updateTitle: async (id, title) => {
-      const trimmed = title.trim() || "未命名文章";
-      const entry = get().history.find((item) => item.id === id);
-      let nextFilePath = entry?.filePath;
-      if (entry?.filePath) {
-        const { dir, sep } = splitPath(entry.filePath);
-        const target = joinPath(
-          dir,
-          normalizeMarkdownFileName(trimmed, { maxLength: 60 }),
-          sep,
-        );
-        if (target !== entry.filePath) {
-          const electronFile = getElectronFile();
-          if (electronFile?.renameFile) {
-            try {
-              const result = await electronFile.renameFile(
-                entry.filePath,
-                target,
-              );
-              if (result?.success && result.filePath) {
-                nextFilePath = result.filePath;
-                if (get().activeId === id) {
-                  useEditorStore.getState().setFilePath(result.filePath);
-                }
-              } else if (result?.error) {
-                console.error("[History] rename failed", result.error);
-              }
-            } catch (error) {
-              console.error("[History] rename error", error);
-            }
-          }
-        }
-      }
-      await updateEntryState(id, {
-        title: trimmed,
-        savedAt: new Date().toISOString(),
-        filePath: nextFilePath,
-      });
+      await updateEntryState(id, { title: title.trim() || "未命名文章" });
     },
   };
 });

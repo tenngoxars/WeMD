@@ -25,7 +25,9 @@ import {
   FOLDER_DRAG_TYPE,
 } from "./useSidebarState";
 import { FileSidebarWorkspaceHeader } from "./FileSidebarWorkspaceHeader";
+import { FolderCollapse } from "./FolderCollapse";
 import "./FileSidebar.css";
+import { handleConfirmKeydown } from "../../utils/confirmKeydown";
 
 import type { FileItem, FolderItem, TreeItem } from "../../store/fileTypes";
 
@@ -85,10 +87,11 @@ export function FileSidebar() {
               <input
                 value={state.renameValue}
                 onChange={(e) => state.setRenameValue(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") state.submitRename();
-                  if (e.key === "Escape") state.setRenamingPath(null);
-                }}
+                onKeyDown={(e) =>
+                  handleConfirmKeydown(e, state.submitRename, () =>
+                    state.setRenamingPath(null),
+                  )
+                }
                 autoFocus
               />
               <button onClick={() => state.submitRename()}>确认</button>
@@ -168,15 +171,17 @@ export function FileSidebar() {
           <span className="fs-folder-name">{folder.name}</span>
           <span className="fs-folder-count">{folder.children.length}</span>
         </div>
-        {!isCollapsed && (
-          <div className="fs-folder-children">
-            {folder.children.map((child) =>
-              child.isDirectory
-                ? renderFolderItem(child as FolderItem)
-                : renderFileItem(child as FileItem),
-            )}
-          </div>
-        )}
+        <FolderCollapse open={!isCollapsed}>
+          {() => (
+            <div className="fs-folder-children">
+              {folder.children.map((child) =>
+                child.isDirectory
+                  ? renderFolderItem(child as FolderItem)
+                  : renderFileItem(child as FileItem),
+              )}
+            </div>
+          )}
+        </FolderCollapse>
       </div>
     );
   };

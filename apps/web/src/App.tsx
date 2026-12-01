@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
-import { Toaster } from "react-hot-toast";
+import { AppToaster } from "./components/common/AppToaster";
 import { Header } from "./components/Header/Header";
 import { FileSidebar } from "./components/Sidebar/FileSidebar";
 import { EditorPreviewWorkspace } from "./components/Workspace/EditorPreviewWorkspace";
@@ -11,6 +11,7 @@ import {
 import { useFileSystem } from "./hooks/useFileSystem";
 import { useMobileView } from "./hooks/useMobileView";
 import { MobileToolbar } from "./components/common/MobileToolbar";
+import { ExportLongImageDialog } from "./components/Export/ExportLongImageDialog";
 import { useEditorStore } from "./store/editorStore";
 import "./styles/global.css";
 import "./App.css";
@@ -19,7 +20,7 @@ import { useStorageContext } from "./storage/StorageContext";
 import { ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import { useHistoryStore } from "./store/historyStore";
 import { useFileStore } from "./store/fileStore";
-import { platform } from "./lib/platformAdapter";
+import { getDesktop, platform } from "./lib/platformAdapter";
 
 const HistoryPanel = lazy(() =>
   import("./components/History/HistoryPanel").then((m) => ({
@@ -39,27 +40,15 @@ const UpdateModal = lazy(() =>
     default: m.UpdateModal,
   })),
 );
+const MigrationHintModal = lazy(() =>
+  import("./components/UpdateModal/MigrationHintModal").then((m) => ({
+    default: m.MigrationHintModal,
+  })),
+);
 import { MobileThemeSelector } from "./components/Theme/MobileThemeSelector";
 import { WorkspaceThemeMergePrompt } from "./components/Theme/WorkspaceThemeMergePrompt";
 import { useThemeStore } from "./store/themeStore";
 import { createWorkspaceThemeBackend } from "./services/theme/themeStorageBackend";
-
-interface UpdateEventData {
-  latestVersion: string;
-  currentVersion: string;
-  releaseNotes?: string;
-  force?: boolean;
-}
-
-interface ElectronUpdateAPI {
-  onUpdateAvailable?: (callback: (data: UpdateEventData) => void) => () => void;
-  onUpToDate?: (
-    callback: (data: { currentVersion: string }) => void,
-  ) => () => void;
-  onUpdateError?: (callback: () => void) => () => void;
-  removeUpdateListener?: (handler: (() => void) | undefined) => void;
-  openReleases?: () => void;
-}
 
 function App() {
   const { workspacePath, saveFile } = useFileSystem({ enableEffects: true });
@@ -72,10 +61,12 @@ function App() {
     activeView,
     setActiveView,
   } = useMobileView();
-  const isMobile = isMobileScreen && !platform.isElectron;
+  const isMobile = isMobileScreen && !platform.isDesktop;
   const copyToWechat = useEditorStore((state) => state.copyToWechat);
   const copyAsHtml = useEditorStore((state) => state.copyAsHtml);
+  const downloadHtml = useEditorStore((state) => state.downloadHtml);
   const [showThemePanel, setShowThemePanel] = useState(false);
+  const [showExportImage, setShowExportImage] = useState(false);
 
   // 自定义主题真源在工作区文件夹，副作用单点启用
   useEffect(() => {
@@ -102,7 +93,9 @@ function App() {
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [saveFile]);
 
-  const isElectron = platform.isElectron;
+  const isDesktop = platform.isDesktop;
+  // 桌面版文件走原生层，不依赖浏览器存储；不能等它就绪，否则 IndexedDB 打不开时界面永远停在加载中
+  const storageSettled = isDesktop || ready;
 
   // 更新提示状态
   const [updateInfo, setUpdateInfo] = useState<{
@@ -111,29 +104,27 @@ function App() {
     releaseNotes: string;
   } | null>(null);
 
-  // 监听 Electron 更新事件
+  // 监听桌面端更新事件
   useEffect(() => {
-    if (!isElectron) return;
-    const electron = window.electron as { update?: ElectronUpdateAPI };
-    if (!electron?.update?.onUpdateAvailable) return;
+    if (!isDesktop) return;
+    const update = getDesktop()?.update;
+    if (!update?.onUpdateAvailable) return;
 
-    const availableHandler = electron.update.onUpdateAvailable(
-      (data: UpdateEventData) => {
-        // 检查是否跳过了此版本（除非是强制检查）
-        const skippedVersion = localStorage.getItem("wemd-skipped-version");
-        if (!data.force && skippedVersion === data.latestVersion) {
-          return; // 用户之前选择跳过此版本
-        }
+    const availableHandler = update.onUpdateAvailable((data) => {
+      // 检查是否跳过了此版本（除非是强制检查）
+      const skippedVersion = localStorage.getItem("wemd-skipped-version");
+      if (!data.force && skippedVersion === data.latestVersion) {
+        return; // 用户之前选择跳过此版本
+      }
 
-        setUpdateInfo({
-          latestVersion: data.latestVersion,
-          currentVersion: data.currentVersion,
-          releaseNotes: data.releaseNotes || "",
-        });
-      },
-    );
+      setUpdateInfo({
+        latestVersion: data.latestVersion,
+        currentVersion: data.currentVersion,
+        releaseNotes: data.releaseNotes || "",
+      });
+    });
 
-    const upToDateHandler = electron.update.onUpToDate?.(
+    const upToDateHandler = update.onUpToDate?.(
       (data: { currentVersion: string }) => {
         // 使用 react-hot-toast 显示已是最新版本
         import("react-hot-toast").then(({ default: toast }) => {
@@ -142,19 +133,18 @@ function App() {
       },
     );
 
-    const errorHandler = electron.update.onUpdateError?.(() => {
+    const errorHandler = update.onUpdateError?.(() => {
       import("react-hot-toast").then(({ default: toast }) => {
         toast.error("检查更新失败，请稍后重试");
       });
     });
 
     return () => {
-      electron.update?.removeUpdateListener?.(availableHandler);
-      if (upToDateHandler)
-        electron.update?.removeUpdateListener?.(upToDateHandler);
-      if (errorHandler) electron.update?.removeUpdateListener?.(errorHandler);
+      update.removeUpdateListener?.(availableHandler);
+      if (upToDateHandler) update.removeUpdateListener?.(upToDateHandler);
+      if (errorHandler) update.removeUpdateListener?.(errorHandler);
     };
-  }, [isElectron]);
+  }, [isDesktop]);
 
   const [showHistory, setShowHistory] = useState(() => {
     if (typeof window === "undefined") return true;
@@ -206,11 +196,18 @@ function App() {
     [historyWidth],
   );
 
-  // Electron 模式：强制选择工作区
-  if (isElectron && !workspacePath) {
+  // 跳版升级的用户没有导入工作区路径，会停在欢迎页，所以两个分支都要挂载
+  const migrationHint = isDesktop && (
+    <Suspense fallback={null}>
+      <MigrationHintModal />
+    </Suspense>
+  );
+
+  // 桌面端：强制选择工作区
+  if (isDesktop && !workspacePath) {
     return (
       <>
-        <Toaster position="top-center" />
+        <AppToaster />
         <Suspense
           fallback={
             <div className="workspace-loading">
@@ -220,6 +217,7 @@ function App() {
         >
           <Welcome />
         </Suspense>
+        {migrationHint}
       </>
     );
   }
@@ -239,9 +237,7 @@ function App() {
             releaseNotes={updateInfo.releaseNotes}
             onClose={() => setUpdateInfo(null)}
             onDownload={() => {
-              (
-                window.electron as { update?: ElectronUpdateAPI }
-              )?.update?.openReleases?.();
+              getDesktop()?.update?.openReleases?.();
               setUpdateInfo(null);
             }}
             onSkipVersion={() => {
@@ -254,50 +250,19 @@ function App() {
           />
         </Suspense>
       )}
+      {migrationHint}
       <WorkspaceThemeMergePrompt />
 
       {/* 只在存储上下文完全就绪且确认为 IndexedDB 模式时才渲染 HistoryManager */}
-      {!isElectron && ready && storageType === "indexeddb" && (
+      {!isDesktop && ready && storageType === "indexeddb" && (
         <Suspense fallback={null}>
           <HistoryManager />
         </Suspense>
       )}
 
       <>
-        <Toaster
-          position="top-center"
-          toastOptions={{
-            className: "premium-toast",
-            style: {
-              background: "rgba(255, 255, 255, 0.9)",
-              backdropFilter: "blur(12px)",
-              WebkitBackdropFilter: "blur(12px)",
-              color: "#1a1a1a",
-              boxShadow: "0 12px 30px -10px rgba(0, 0, 0, 0.12)",
-              borderRadius: "10px",
-              padding: "10px 20px",
-              fontSize: "14px",
-              fontWeight: 500,
-              border: "1px solid rgba(0, 0, 0, 0.05)",
-              maxWidth: "400px",
-            },
-            success: {
-              iconTheme: {
-                primary: "var(--accent-primary)",
-                secondary: "var(--on-accent)",
-              },
-              duration: 2000,
-            },
-            error: {
-              iconTheme: {
-                primary: "#ef4444",
-                secondary: "#fff",
-              },
-              duration: 3000,
-            },
-          }}
-        />
-        <Header />
+        <AppToaster />
+        <Header onExportLongImage={() => setShowExportImage(true)} />
         <main
           className={mainClass}
           style={mainStyle}
@@ -320,9 +285,9 @@ function App() {
             aria-hidden={!showHistory}
           >
             <div className="history-pane__content">
-              {/* ready 后渲染，防止闪烁 */}
-              {ready &&
-                (isElectron || storageType === "filesystem" ? (
+              {/* 存储就绪后渲染，防止闪烁 */}
+              {storageSettled &&
+                (isDesktop || storageType === "filesystem" ? (
                   <FileSidebar />
                 ) : (
                   <Suspense
@@ -339,9 +304,9 @@ function App() {
           </div>
           <EditorPreviewWorkspace
             loading={
-              !ready ||
+              !storageSettled ||
               fileLoading ||
-              (historyLoading && !isElectron && storageType === "indexeddb")
+              (historyLoading && !isDesktop && storageType === "indexeddb")
             }
             mobileView={isMobile ? activeView : undefined}
             onPreviewMinimumWidthChange={setDesktopPreviewMinWidth}
@@ -354,6 +319,8 @@ function App() {
               onViewChange={setActiveView}
               onCopyToWechat={copyToWechat}
               onCopyAsHtml={copyAsHtml}
+              onDownloadHtml={downloadHtml}
+              onExportLongImage={() => setShowExportImage(true)}
               onOpenTheme={() => setShowThemePanel(true)}
             />
           )}
@@ -367,6 +334,11 @@ function App() {
           onClose={() => setShowThemePanel(false)}
         />
       )}
+
+      <ExportLongImageDialog
+        open={showExportImage}
+        onClose={() => setShowExportImage(false)}
+      />
     </div>
   );
 }

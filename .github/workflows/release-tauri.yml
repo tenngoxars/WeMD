@@ -1,0 +1,223 @@
+name: desktop-release-tauri
+
+# 桌面端 v2（Tauri）发版。v1.x 仍由 release.yml（Electron）发布，两条流水线按 tag 主版本号分流。
+# 打 tag：先建草稿 Release 写入官网 changelog，三平台构建并上传，全部成功后才公开；tag 含「-」时为 pre-release。
+# 非 tag 触发（手动 workflow_dispatch）：可选单个或全部平台，只构建并上传工作流产物，不签名、不发布。
+on:
+  push:
+    tags:
+      - "v2.*"
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: "构建平台（仅手动触发有效）"
+        type: choice
+        default: all
+        options:
+          - all
+          - windows
+          - macos
+          - linux
+
+permissions:
+  contents: write
+  packages: read
+
+jobs:
+  release-notes:
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    outputs:
+      release-id: ${{ steps.create.outputs.release-id }}
+    steps:
+      - name: Fetch changelog for release notes
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/tenngoxars/WeMD-homepage/main/vp-docs/about/changelog.md -o /tmp/wemd-changelog.md
+
+      - name: Extract release notes
+        run: |
+          python3 - "${{ github.ref_name }}" "${{ github.repository }}" /tmp/wemd-changelog.md /tmp/wemd-release-notes.md <<'PY'
+          import re, sys
+          tag, repo, src, dst = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
+          ver = tag.lstrip("v")
+          text = open(src, encoding="utf-8").read()
+          # 匹配 "## vX.Y.Z ..." 整行标题，避免前缀误匹配（如 v2.0.0 不会命中 v2.0.0-beta.1）
+          m = re.search(rf"^## {re.escape(tag)}(?: |$)[^\n]*\n", text, re.M)
+          if not m:
+              sys.exit(f"changelog 中未找到 {tag} 条目，请先在官网仓库更新 changelog 再重跑")
+          start = m.end()
+          nxt = re.search(r"^## v\d", text[start:], re.M)
+          end = start + nxt.start() if nxt else len(text)
+          base = f"https://github.com/{repo}/releases/download/{tag}"
+          header = (
+              "### 下载安装包\n\n"
+              "| 平台 | 安装包 | 说明 |\n"
+              "| --- | --- | --- |\n"
+              f"| macOS（Apple Silicon） | [WeMD_{ver}_aarch64.dmg]({base}/WeMD_{ver}_aarch64.dmg) | 推荐，拖入「应用程序」即可 |\n"
+              f"| Windows（x64） | [WeMD_{ver}_x64-setup.exe]({base}/WeMD_{ver}_x64-setup.exe) | 安装包，支持应用内自动更新 |\n"
+              f"| Linux（Debian / Ubuntu） | [WeMD_{ver}_amd64.deb]({base}/WeMD_{ver}_amd64.deb) | 推荐 |\n"
+              f"| Linux（通用） | [WeMD_{ver}_amd64.AppImage]({base}/WeMD_{ver}_amd64.AppImage) | 实验性 |\n\n"
+              f"> 底部列表中的 `latest.json` 与 `WeMD_{ver}_aarch64.app.tar.gz` 供应用内自动更新使用，无需手动下载。\n\n"
+              "<!-- download-table:end -->\n\n"
+          )
+          open(dst, "w", encoding="utf-8").write(header + text[start:end].strip() + "\n")
+          PY
+
+      # 重跑时同 tag 可能已有草稿：复用并更新；已公开的不覆盖
+      - name: Create or update draft release
+        id: create
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          prerelease=false
+          [[ "$TAG" == *-* ]] && prerelease=true
+          existing=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" \
+            --jq ".[] | select(.tag_name == \"$TAG\") | [.id, .draft] | @tsv")
+          if [[ $(grep -c . <<<"$existing") -gt 1 ]]; then
+            echo "::error::tag $TAG 对应多个 Release，请在 GitHub 上手动删除多余的再重跑"
+            exit 1
+          fi
+          if [[ -z "$existing" ]]; then
+            # 直接用 POST 返回的 id，避免 gh release create 后立即列表查询撞 GitHub 最终一致性拿到空值
+            id=$(jq -n --rawfile body /tmp/wemd-release-notes.md \
+              --arg tag "$TAG" --arg name "WeMD $TAG" --argjson pre "$prerelease" \
+              '{tag_name: $tag, name: $name, body: $body, draft: true, prerelease: $pre}' \
+              | gh api -X POST "repos/$GITHUB_REPOSITORY/releases" --input - --jq '.id')
+          else
+            read -r id draft <<<"$existing"
+            if [[ "$draft" != "true" ]]; then
+              echo "::error::$TAG 的 Release 已公开，不能覆盖。如需重发请换新 tag"
+              exit 1
+            fi
+            jq -n --rawfile body /tmp/wemd-release-notes.md --arg name "WeMD $TAG" --argjson pre "$prerelease" \
+              '{name: $name, body: $body, prerelease: $pre}' \
+              | gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$id" --input - > /dev/null
+          fi
+          if [[ -z "$id" ]]; then
+            echo "::error::无法获取草稿 Release ID"
+            exit 1
+          fi
+          echo "release-id=$id" >> "$GITHUB_OUTPUT"
+
+  build-macos:
+    needs: release-notes
+    if: ${{ !cancelled() && needs.release-notes.result != 'failure' && (startsWith(github.ref, 'refs/tags/') || inputs.platform == '' || inputs.platform == 'all' || inputs.platform == 'macos') }}
+    name: build (macos-latest)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/build-tauri
+        with:
+          bundles: app,dmg
+          is-tag: ${{ startsWith(github.ref, 'refs/tags/') }}
+          release-id: ${{ needs.release-notes.outputs.release-id }}
+          github-token: ${{ github.token }}
+          signing-private-key: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          signing-private-key-password: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+
+  build-windows:
+    needs: release-notes
+    if: ${{ !cancelled() && needs.release-notes.result != 'failure' && (startsWith(github.ref, 'refs/tags/') || inputs.platform == '' || inputs.platform == 'all' || inputs.platform == 'windows') }}
+    name: build (windows-latest)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/build-tauri
+        with:
+          bundles: nsis
+          is-tag: ${{ startsWith(github.ref, 'refs/tags/') }}
+          release-id: ${{ needs.release-notes.outputs.release-id }}
+          github-token: ${{ github.token }}
+          signing-private-key: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          signing-private-key-password: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+
+  build-linux:
+    needs: release-notes
+    if: ${{ !cancelled() && needs.release-notes.result != 'failure' && (startsWith(github.ref, 'refs/tags/') || inputs.platform == '' || inputs.platform == 'all' || inputs.platform == 'linux') }}
+    name: build (ubuntu-22.04)
+    runs-on: ubuntu-22.04
+    # 使用预装 WebKitGTK 4.1 与 Rust 工具链的镜像，省去每次构建约 2.5 分钟的 apt 安装
+    container:
+      image: ghcr.io/tenngoxars/wemd-tauri-linux:ubuntu-22.04
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/build-tauri
+        with:
+          # Linux 以 deb 为主（系统 WebKitGTK），AppImage 为实验性
+          bundles: deb,appimage
+          is-tag: ${{ startsWith(github.ref, 'refs/tags/') }}
+          release-id: ${{ needs.release-notes.outputs.release-id }}
+          github-token: ${{ github.token }}
+          signing-private-key: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          signing-private-key-password: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+
+  updater-json:
+    needs: [release-notes, build-macos, build-windows, build-linux]
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Generate and upload latest.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          RELEASE_ID: ${{ needs.release-notes.outputs.release-id }}
+        run: |
+          set -euo pipefail
+          api="repos/$GITHUB_REPOSITORY/releases"
+          gh api "$api/$RELEASE_ID" > /tmp/release.json
+          assets=$(jq -c '[.assets[] | {id, name}]' /tmp/release.json)
+          # 按后缀找唯一资产，0 个或多个都失败
+          pick() {
+            local matched
+            matched=$(jq -c --arg suffix "$1" '[.[] | select(.name | endswith($suffix))]' <<<"$assets")
+            if [[ $(jq length <<<"$matched") -ne 1 ]]; then
+              echo "::error::后缀 $1 的资产应恰好 1 个，实际：$(jq -r 'map(.name) | join(", ")' <<<"$matched")" >&2
+              exit 1
+            fi
+            jq -c '.[0]' <<<"$matched"
+          }
+          platforms='{}'
+          for entry in "darwin-aarch64 .app.tar.gz" "windows-x86_64 -setup.exe" "linux-x86_64 .AppImage"; do
+            read -r platform suffix <<<"$entry"
+            asset=$(pick "$suffix")
+            sig=$(pick "$suffix.sig")
+            name=$(jq -r .name <<<"$asset")
+            # 草稿资产只能经 API 下载；草稿的 browser_download_url 是 untagged 地址，公开后失效，所以按 tag 拼正式地址
+            signature=$(gh api -H "Accept: application/octet-stream" "repos/$GITHUB_REPOSITORY/releases/assets/$(jq -r .id <<<"$sig")")
+            url="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$(jq -rn --arg n "$name" '$n | @uri')"
+            platforms=$(jq -c --arg p "$platform" --arg s "$signature" --arg u "$url" '.[$p] = {signature: $s, url: $u}' <<<"$platforms")
+          done
+          jq -n --arg version "${TAG#v}" --arg pub_date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --argjson platforms "$platforms" --slurpfile release /tmp/release.json \
+            '{version: $version, notes: (($release[0].body // "") | split("<!-- download-table:end -->") | last | ltrimstr("\n")), pub_date: $pub_date, platforms: $platforms}' > latest.json
+          # 草稿 Release 用 tag 名查经常撞 untagged 报错，改按 release id 的 upload_url 直接上传；重跑时先删同名旧资产
+          old_id=$(jq -r '.[] | select(.name == "latest.json") | .id' <<<"$assets")
+          if [[ -n "$old_id" ]]; then
+            gh api -X DELETE "$api/assets/$old_id"
+          fi
+          upload_url=$(jq -r '.upload_url | split("{")[0]' /tmp/release.json)
+          curl -fsSL -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Content-Type: application/json" \
+            --data-binary @latest.json \
+            "${upload_url}?name=latest.json" > /dev/null
+          # 签名已写入 latest.json，清理所有 .sig 中间文件，保持 Release 资产列表简洁
+          for sig_id in $(jq -r '.[] | select(.name | endswith(".sig")) | .id' <<<"$assets"); do
+            gh api -X DELETE "$api/assets/$sig_id"
+          done
+
+  publish:
+    needs: [release-notes, build-macos, build-windows, build-linux, updater-json]
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          RELEASE_ID: ${{ needs.release-notes.outputs.release-id }}
+        run: gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" -f tag_name="$TAG" -F draft=false > /dev/null

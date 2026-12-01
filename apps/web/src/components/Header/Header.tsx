@@ -1,6 +1,7 @@
 import { useState, useEffect, lazy, Suspense } from "react";
 import { useEditorStore } from "../../store/editorStore";
 import "./Header.css";
+import { HeaderExportMenu } from "./HeaderExportMenu";
 
 const ThemePanel = lazy(() =>
   import("../Theme/ThemePanel").then((m) => ({ default: m.ThemePanel })),
@@ -27,6 +28,7 @@ import {
   Code,
   ImageIcon,
   ImageUp,
+  ImageDown,
   Sun,
   Moon,
   ChevronsUp,
@@ -39,8 +41,12 @@ import { resolveAppAssetPath } from "../../utils/assetPath";
 import { Modal, FloatingToolbarButton, WindowControls } from "../common";
 import { AI_SETTINGS_OPEN_EVENT } from "../../services/ai/aiConfig";
 
-export function Header() {
-  const { copyToWechat, copyAsHtml } = useEditorStore();
+interface HeaderProps {
+  onExportLongImage: () => void;
+}
+
+export function Header({ onExportLongImage }: HeaderProps) {
+  const { copyToWechat, copyAsHtml, downloadHtml } = useEditorStore();
   const [showThemePanel, setShowThemePanel] = useState(false);
   const [showStorageModal, setShowStorageModal] = useState(false);
   const [showImageHostModal, setShowImageHostModal] = useState(false);
@@ -53,7 +59,7 @@ export function Header() {
 
   const uiTheme = useUITheme((state) => state.theme);
   const setTheme = useUITheme((state) => state.setTheme);
-  const { isElectron, isWindows, platform } = useWindowControls();
+  const { isDesktop, isWindows, platform } = useWindowControls();
   const {
     isElectronEnv,
     canUploadLocalImages,
@@ -120,7 +126,7 @@ export function Header() {
             label={uiTheme === "dark" ? "亮色模式" : "暗色模式"}
             onClick={() => setTheme(uiTheme === "dark" ? "default" : "dark")}
           />
-          {!isElectron && (
+          {!isDesktop && (
             <FloatingToolbarButton
               icon={<Layers size={18} strokeWidth={2} />}
               label="存储模式"
@@ -146,8 +152,13 @@ export function Header() {
           />
           <FloatingToolbarButton
             icon={<Code size={18} strokeWidth={2} />}
-            label="复制 HTML"
+            label="复制带样式 HTML"
             onClick={copyAsHtml}
+          />
+          <FloatingToolbarButton
+            icon={<ImageDown size={18} strokeWidth={2} />}
+            label="导出长图"
+            onClick={onExportLongImage}
           />
           <FloatingToolbarButton
             icon={<Send size={18} strokeWidth={2} />}
@@ -158,10 +169,15 @@ export function Header() {
         </div>
       )}
 
-      {/* 隐藏标题栏由拖拽区与 Windows 窗控共同布局，避免两个命中区域重叠 */}
-      {isElectron && (
+      {/* 隐藏标题栏由拖拽区与 Windows 窗控共同布局，避免两个命中区域重叠。
+          data-tauri-drag-region 给 Tauri 的 macOS、Linux 用（WebKit 不认 -webkit-app-region），只作用于元素本身，与 CSS 的 no-drag 范围一致 */}
+      {isDesktop && (
         <div className={`hidden-titlebar ${autoHide ? "is-active" : ""}`}>
-          <div className="hidden-titlebar-drag-region" aria-hidden="true" />
+          <div
+            className="hidden-titlebar-drag-region"
+            aria-hidden="true"
+            data-tauri-drag-region
+          />
           {autoHide && isWindows && <WindowControls variant="compact" />}
         </div>
       )}
@@ -169,6 +185,7 @@ export function Header() {
       <header
         className={`app-header ${autoHide ? "header-auto-hide" : ""}`}
         style={headerStyle}
+        data-tauri-drag-region
       >
         <div className="header-left">
           <div className="logo" aria-label="WeMD 编辑器">
@@ -177,7 +194,7 @@ export function Header() {
           </div>
           <span className="header-divider" aria-hidden="true" />
           <nav className="header-nav" aria-label="编辑器设置">
-            {!isElectron && (
+            {!isDesktop && (
               <button
                 className="header-nav-button"
                 onClick={() => setShowStorageModal(true)}
@@ -216,7 +233,7 @@ export function Header() {
           </nav>
         </div>
 
-        <div className="header-actions">
+        <div className="header-actions" data-tauri-drag-region>
           <div className="header-right">
             <button
               className="btn-icon-only header-theme-toggle"
@@ -235,13 +252,17 @@ export function Header() {
               )}
             </button>
             <button
-              className="btn-secondary header-action-button header-action-secondary"
+              className="btn-icon-only header-copy-html"
               onClick={copyAsHtml}
-              aria-label="复制 HTML"
+              aria-label="复制带样式 HTML"
+              data-tooltip="复制带样式 HTML"
             >
               <Code size={18} strokeWidth={2} />
-              <span>复制 HTML</span>
             </button>
+            <HeaderExportMenu
+              onDownloadHtml={downloadHtml}
+              onExportLongImage={onExportLongImage}
+            />
 
             <button
               className="btn-primary header-action-button header-action-primary"

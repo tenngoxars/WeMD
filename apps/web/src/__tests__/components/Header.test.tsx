@@ -36,6 +36,8 @@ describe("Header", () => {
   // Default mocks
   const mockCopyToWechat = vi.fn();
   const mockCopyAsHtml = vi.fn();
+  const mockDownloadHtml = vi.fn();
+  const mockExportLongImage = vi.fn();
   const mockSetTheme = vi.fn();
   const mockMinimize = vi.fn();
   const mockMaximize = vi.fn();
@@ -84,6 +86,7 @@ describe("Header", () => {
     vi.mocked(useEditorStore).mockReturnValue({
       copyToWechat: mockCopyToWechat,
       copyAsHtml: mockCopyAsHtml,
+      downloadHtml: mockDownloadHtml,
     });
 
     vi.mocked(useUITheme).mockImplementation(
@@ -94,7 +97,7 @@ describe("Header", () => {
     );
 
     vi.mocked(useWindowControls).mockReturnValue({
-      isElectron: false,
+      isDesktop: false,
       isWindows: false,
       isMac: true,
       platform: "web",
@@ -109,7 +112,7 @@ describe("Header", () => {
   });
 
   it("renders logo and core elements", () => {
-    render(<Header />);
+    render(<Header onExportLongImage={mockExportLongImage} />);
 
     expect(screen.getByRole("img", { name: "WeMD Logo" })).toHaveAttribute(
       "src",
@@ -120,7 +123,7 @@ describe("Header", () => {
   });
 
   it("toggles theme interaction", () => {
-    render(<Header />);
+    render(<Header onExportLongImage={mockExportLongImage} />);
 
     const themeBtn = screen.getByLabelText("切换到暗色模式");
     fireEvent.click(themeBtn);
@@ -128,21 +131,47 @@ describe("Header", () => {
   });
 
   it("calls copyToWechat action", () => {
-    render(<Header />);
+    render(<Header onExportLongImage={mockExportLongImage} />);
 
     fireEvent.click(screen.getByText("复制到公众号"));
     expect(mockCopyToWechat).toHaveBeenCalled();
   });
 
-  it("calls copyAsHtml action", () => {
-    render(<Header />);
+  it("triggers copy and export actions", () => {
+    render(<Header onExportLongImage={mockExportLongImage} />);
+    const trigger = screen.getByRole("button", { name: "导出" });
 
-    fireEvent.click(screen.getByText("复制 HTML"));
-    expect(mockCopyAsHtml).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "复制带样式 HTML" }));
+    expect(mockCopyAsHtml).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByRole("menuitem", { name: "下载 HTML 文件" }));
+    expect(mockDownloadHtml).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByRole("menuitem", { name: "导出长图" }));
+    expect(mockExportLongImage).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+  });
+
+  it("closes the export menu on Escape and outside click", () => {
+    render(<Header onExportLongImage={mockExportLongImage} />);
+    const trigger = screen.getByRole("button", { name: "导出" });
+
+    fireEvent.click(trigger);
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+
+    fireEvent.click(trigger);
+    fireEvent.mouseDown(document.body);
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(mockCopyAsHtml).not.toHaveBeenCalled();
   });
 
   it("opens article theme panel from the compact navigation", async () => {
-    render(<Header />);
+    render(<Header onExportLongImage={mockExportLongImage} />);
 
     fireEvent.click(screen.getByRole("button", { name: "文章主题" }));
 
@@ -151,7 +180,7 @@ describe("Header", () => {
 
   it("does not render window controls on Web/Mac", () => {
     vi.mocked(useWindowControls).mockReturnValue({
-      isElectron: false,
+      isDesktop: false,
       isWindows: false,
       isMac: true,
       platform: "web",
@@ -160,15 +189,15 @@ describe("Header", () => {
       close: mockClose,
     });
 
-    render(<Header />);
+    render(<Header onExportLongImage={mockExportLongImage} />);
 
     expect(screen.queryByLabelText("最小化")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("关闭")).not.toBeInTheDocument();
   });
 
-  it("renders window controls on Windows Electron", () => {
+  it("renders window controls on Windows desktop", () => {
     vi.mocked(useWindowControls).mockReturnValue({
-      isElectron: true,
+      isDesktop: true,
       isWindows: true,
       isMac: false,
       platform: "win32",
@@ -177,7 +206,7 @@ describe("Header", () => {
       close: mockClose,
     });
 
-    render(<Header />);
+    render(<Header onExportLongImage={mockExportLongImage} />);
 
     expect(screen.getByLabelText("最小化")).toBeInTheDocument();
     expect(screen.getByLabelText("最大化")).toBeInTheDocument();
@@ -189,7 +218,7 @@ describe("Header", () => {
   });
 
   it("toggles header visibility (hide/show)", () => {
-    render(<Header />);
+    render(<Header onExportLongImage={mockExportLongImage} />);
 
     const hideBtn = screen.getByLabelText("隐藏标题栏");
     fireEvent.click(hideBtn);
@@ -202,7 +231,7 @@ describe("Header", () => {
   });
 
   it("shows floating toolbar buttons when header is hidden", () => {
-    render(<Header />);
+    render(<Header onExportLongImage={mockExportLongImage} />);
 
     fireEvent.click(screen.getByLabelText("隐藏标题栏"));
 
@@ -218,9 +247,9 @@ describe("Header", () => {
     ).toBeInTheDocument();
   });
 
-  it("keeps a window drag region when the header is hidden in Electron", () => {
+  it("keeps a window drag region when the header is hidden in desktop", () => {
     vi.mocked(useWindowControls).mockReturnValue({
-      isElectron: true,
+      isDesktop: true,
       isWindows: false,
       isMac: true,
       platform: "darwin",
@@ -229,7 +258,7 @@ describe("Header", () => {
       close: mockClose,
     });
 
-    render(<Header />);
+    render(<Header onExportLongImage={mockExportLongImage} />);
 
     const hiddenTitlebar = document.querySelector(".hidden-titlebar");
     expect(hiddenTitlebar).not.toBeNull();
@@ -245,7 +274,7 @@ describe("Header", () => {
 
   it("places Windows controls beside the hidden drag region", () => {
     vi.mocked(useWindowControls).mockReturnValue({
-      isElectron: true,
+      isDesktop: true,
       isWindows: true,
       isMac: false,
       platform: "win32",
@@ -254,7 +283,7 @@ describe("Header", () => {
       close: mockClose,
     });
 
-    render(<Header />);
+    render(<Header onExportLongImage={mockExportLongImage} />);
     fireEvent.click(screen.getByLabelText("隐藏标题栏"));
 
     const hiddenTitlebar = document.querySelector(".hidden-titlebar");
@@ -270,8 +299,8 @@ describe("Header", () => {
     expect(mockClose).toHaveBeenCalledOnce();
   });
 
-  it("does not render the hidden titlebar outside Electron", () => {
-    render(<Header />);
+  it("does not render the hidden titlebar outside desktop", () => {
+    render(<Header onExportLongImage={mockExportLongImage} />);
 
     fireEvent.click(screen.getByLabelText("隐藏标题栏"));
 
@@ -279,7 +308,7 @@ describe("Header", () => {
   });
 
   it("persists header visibility to localStorage", async () => {
-    render(<Header />);
+    render(<Header onExportLongImage={mockExportLongImage} />);
 
     fireEvent.click(screen.getByLabelText("隐藏标题栏"));
 

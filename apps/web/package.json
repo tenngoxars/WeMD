@@ -1,7 +1,7 @@
 {
   "name": "@wemd/web",
   "private": true,
-  "version": "1.5.3",
+  "version": "2.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -9,7 +9,7 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "test": "vitest",
-    "test:ci": "pnpm run test --run --maxWorkers=1",
+    "test:ci": "pnpm run test --run",
     "test:ui-acceptance": "vitest run src/__tests__/components/EditorUxPolish.test.ts src/__tests__/components/Header.test.tsx src/__tests__/components/HeaderTypography.test.ts src/__tests__/components/MarkdownPreviewResponsive.test.ts src/__tests__/hooks/useMobileView.test.ts src/components/Workspace/useSplitPane.test.ts",
     "test:ui": "vitest --ui"
   },
@@ -30,6 +30,8 @@
     "codemirror": "^6.0.2",
     "cos-js-sdk-v5": "^1.10.1",
     "crypto-js": "^4.2.0",
+    "fflate": "^0.8.3",
+    "html-to-image": "^1.11.13",
     "idb": "^8.0.3",
     "katex": "^0.16.27",
     "lucide-react": "^0.555.0",

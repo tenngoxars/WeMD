@@ -5,6 +5,8 @@ import {
   MoreHorizontal,
   Palette,
   Code,
+  FileDown,
+  ImageDown,
   X,
 } from "lucide-react";
 import { useState } from "react";
@@ -16,6 +18,8 @@ interface MobileToolbarProps {
   onViewChange: (view: MobileViewType) => void;
   onCopyToWechat: () => void;
   onCopyAsHtml: () => void;
+  onDownloadHtml: () => void;
+  onExportLongImage: () => void;
   onOpenTheme: () => void;
 }
 
@@ -27,6 +31,8 @@ export function MobileToolbar({
   onViewChange,
   onCopyToWechat,
   onCopyAsHtml,
+  onDownloadHtml,
+  onExportLongImage,
   onOpenTheme,
 }: MobileToolbarProps) {
   const [showMenu, setShowMenu] = useState(false);
@@ -58,7 +64,27 @@ export function MobileToolbar({
                 }}
               >
                 <Code size={20} />
-                <span>复制 HTML</span>
+                <span>复制带样式 HTML</span>
+              </button>
+              <button
+                className="mobile-menu-item"
+                onClick={() => {
+                  onDownloadHtml();
+                  setShowMenu(false);
+                }}
+              >
+                <FileDown size={20} />
+                <span>下载 HTML 文件</span>
+              </button>
+              <button
+                className="mobile-menu-item"
+                onClick={() => {
+                  onExportLongImage();
+                  setShowMenu(false);
+                }}
+              >
+                <ImageDown size={20} />
+                <span>导出长图</span>
               </button>
               <button
                 className="mobile-menu-item"
