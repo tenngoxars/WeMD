@@ -210,7 +210,10 @@ const transformWemdRootSectionToDiv = (container: HTMLElement): void => {
   container.replaceChildren(wrapper);
 };
 
-export const stripCopyMetadata = (container: HTMLElement): void => {
+export const stripCopyMetadata = (
+  container: HTMLElement,
+  options?: { preserveMotionMeta?: boolean },
+): void => {
   const root = container.firstElementChild;
   if (root instanceof HTMLElement && root.id === "wemd") {
     root.removeAttribute("id");
@@ -225,6 +228,18 @@ export const stripCopyMetadata = (container: HTMLElement): void => {
     .forEach((node) => {
       node.removeAttribute("data-wemd-counter-generated");
     });
+
+  if (!options?.preserveMotionMeta) {
+    container
+      .querySelectorAll(
+        "[data-wemd-motion], [data-wemd-motion-role], [data-wemd-motion-frame]",
+      )
+      .forEach((node) => {
+        node.removeAttribute("data-wemd-motion");
+        node.removeAttribute("data-wemd-motion-role");
+        node.removeAttribute("data-wemd-motion-frame");
+      });
+  }
 };
 
 // ── Padding 迁移 ───────────────────────────────────
@@ -254,6 +269,7 @@ const shouldUseMarginForHorizontalOffset = (node: HTMLElement): boolean => {
   if (tagName === "HR") return true;
   if (node.classList.contains("callout")) return true;
   if (node.classList.contains("table-container")) return true;
+  if (node.getAttribute("data-mode") === "svg") return true;
   return false;
 };
 
@@ -432,6 +448,9 @@ const normalizeBlockBackgroundForWechat = (
   );
 
   blocks.forEach((node) => {
+    // 互动 SVG 容器（data-mode="svg"）自带完整视觉与背景，不写入 !important 覆写规则
+    if (node.closest('[data-mode="svg"]')) return;
+
     const background = node.style.getPropertyValue("background");
     const backgroundColor = node.style.getPropertyValue("background-color");
     const backgroundImage = node.style.getPropertyValue("background-image");
@@ -568,6 +587,7 @@ export interface WechatCopyNormalizationResult {
 
 export const normalizeCopyContainer = (
   container: HTMLElement,
+  options?: { preserveMotionMeta?: boolean },
 ): WechatCopyNormalizationResult => {
   materializeCodeLineBreaksForWechat(container);
   const preserveRootBackgroundCanvas =
@@ -575,7 +595,7 @@ export const normalizeCopyContainer = (
   if (!preserveRootBackgroundCanvas) {
     transformWemdRootSectionToDiv(container);
   }
-  stripCopyMetadata(container);
+  stripCopyMetadata(container, options);
   const rootBgColor = preserveRootBackgroundCanvas
     ? null
     : extractRootBackgroundColor(container);
@@ -586,7 +606,12 @@ export const normalizeCopyContainer = (
   materializeTextColorForWechat(container);
   normalizeWechatSpecRules(container);
 
+  const hasInteractiveSvg = Boolean(
+    container.querySelector('[data-mode="svg"]'),
+  );
+
   return {
-    requiresExactHtmlTransport: preserveRootBackgroundCanvas,
+    requiresExactHtmlTransport:
+      preserveRootBackgroundCanvas || hasInteractiveSvg,
   };
 };

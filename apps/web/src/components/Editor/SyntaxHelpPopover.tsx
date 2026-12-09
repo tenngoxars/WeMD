@@ -22,6 +22,10 @@ const syntaxItems = [
   { syntax: "::: image-slider", desc: "横滑图组" },
   { syntax: "::: image-2col / 3col", desc: "双图/三图并排" },
   { syntax: "::: image-hero", desc: "1大2小拼图" },
+  { syntax: "::: click-expand", desc: "点击展开" },
+  { syntax: "::: click-switch", desc: "点击切换" },
+  { syntax: "::: click-flip", desc: "点击翻卡" },
+  { syntax: "::: click-quiz", desc: "互动问答" },
   { syntax: "{.class #id}", desc: "块级属性" },
   { syntax: "**文字**{.class}", desc: "行内/图片属性" },
 ];

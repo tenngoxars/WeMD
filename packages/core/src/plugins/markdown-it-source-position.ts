@@ -9,6 +9,7 @@ const STANDALONE_RENDERERS = [
   "math_block",
   "imageFlow",
   "imageLayout",
+  "svgMotion",
 ] as const;
 
 const hasSourceMap = (

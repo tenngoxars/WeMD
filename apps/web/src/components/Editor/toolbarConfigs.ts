@@ -3,10 +3,13 @@ import {
   Binary,
   Bold,
   Calendar,
+  CheckCircle2,
+  ChevronsUpDown,
   Clock,
   Code,
   Columns2,
   Database,
+  FlipHorizontal2,
   GalleryHorizontalEnd,
   GitGraph,
   Heading1,
@@ -14,6 +17,7 @@ import {
   Heading3,
   Heading4,
   Italic,
+  Layers,
   LayoutGrid,
   LayoutPanelTop,
   Link,
@@ -304,5 +308,41 @@ export const imageLayoutTemplates: ToolbarInsertTool[] = [
     suffix: "\n:::\n",
     placeholder:
       "![主图说明](https://img.wemd.app/example.jpg)\n![细节1](https://img.wemd.app/example.jpg)\n![细节2](https://img.wemd.app/example.jpg)",
+  },
+];
+
+// 互动动效快捷模板（纯 SVG SMIL，微信原生兼容）
+export const svgMotionTemplates: ToolbarInsertTool[] = [
+  {
+    icon: ChevronsUpDown,
+    label: "点击展开",
+    prefix: "\n::: click-expand\n",
+    suffix: "\n:::\n",
+    placeholder:
+      "![封面](https://img.wemd.app/example.jpg)\n![展开图](https://wemd.app/og-image.png)",
+  },
+  {
+    icon: Layers,
+    label: "点击切换",
+    prefix: "\n::: click-switch\n",
+    suffix: "\n:::\n",
+    placeholder:
+      "![图1](https://img.wemd.app/example.jpg)\n![图2](https://wemd.app/og-image.png)",
+  },
+  {
+    icon: FlipHorizontal2,
+    label: "点击翻卡",
+    prefix: "\n::: click-flip\n",
+    suffix: "\n:::\n",
+    placeholder:
+      "- 正面文案 1 | 背面标题 | 翻开后显示的详细说明。\n- 正面文案 2 | 背面标题 | 支持独立翻开，也可在末尾加 | 角标文字 自定义角标。",
+  },
+  {
+    icon: CheckCircle2,
+    label: "互动问答",
+    prefix: "\n::: click-quiz 你的问题？\n",
+    suffix: "\n:::\n",
+    placeholder:
+      "- [ ] 选项 A | 点击后显示的反馈\n- [x] 选项 B | 点击后显示的反馈",
   },
 ];
