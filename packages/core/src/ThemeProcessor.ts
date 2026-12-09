@@ -21,6 +21,67 @@ const BLOCK_TAGS = [
   "hr",
 ] as const;
 
+const SVG_MOTION_OPEN_RE = /<section\b[^>]*\bdata-mode="svg"[^>]*>/gi;
+const SECTION_TAG_RE = /<\/?section\b[^>]*>/gi;
+
+/**
+ * 在 juice 内联前提取原生 SVG 互动块，防止 cheerio 小写化 viewBox/attributeName/keySplines 等 XML 驼峰属性，
+ * 并避免主题全局 section/svg 规则污染动效容器。
+ */
+function protectSvgMotionBlocks(html: string): {
+  masked: string;
+  blocks: string[];
+} {
+  const blocks: string[] = [];
+  let cursor = 0;
+  let masked = "";
+
+  while (cursor < html.length) {
+    SVG_MOTION_OPEN_RE.lastIndex = cursor;
+    const match = SVG_MOTION_OPEN_RE.exec(html);
+    if (!match) {
+      masked += html.slice(cursor);
+      break;
+    }
+
+    const start = match.index;
+    masked += html.slice(cursor, start);
+
+    // 按嵌套深度找到匹配的 </section>
+    let depth = 1;
+    let end = start + match[0].length;
+    SECTION_TAG_RE.lastIndex = end;
+    while (depth > 0) {
+      const tagMatch = SECTION_TAG_RE.exec(html);
+      if (!tagMatch) {
+        end = html.length;
+        break;
+      }
+      if (tagMatch[0].startsWith("</")) {
+        depth--;
+      } else {
+        depth++;
+      }
+      end = tagMatch.index + tagMatch[0].length;
+    }
+
+    const index = blocks.length;
+    blocks.push(html.slice(start, end));
+    masked += `<div data-wemd-svg-motion-placeholder="${index}"></div>`;
+    cursor = end;
+  }
+
+  return { masked, blocks };
+}
+
+function restoreSvgMotionBlocks(html: string, blocks: string[]): string {
+  if (blocks.length === 0) return html;
+  return html.replace(
+    /<div\b[^>]*\bdata-wemd-svg-motion-placeholder="(\d+)"[^>]*><\/div>/gi,
+    (full, idxStr: string) => blocks[Number(idxStr)] ?? full,
+  );
+}
+
 /**
  * 处理 HTML，添加 data-tool 属性并应用 CSS 样式
  * @param html - 原始 HTML 字符串
@@ -76,10 +137,12 @@ export const processHtml = (
     },
   );
 
-  const wrappedHtml = `<section id="${SECTION_ID}">${html}</section>`;
+  const { masked: protectedHtml, blocks: svgMotionBlocks } =
+    protectSvgMotionBlocks(html);
+  const wrappedHtml = `<section id="${SECTION_ID}">${protectedHtml}</section>`;
 
   if (!inlineStyles) {
-    return wrappedHtml;
+    return restoreSvgMotionBlocks(wrappedHtml, svgMotionBlocks);
   }
 
   try {
@@ -132,9 +195,9 @@ export const processHtml = (
       );
     }
 
-    return res;
+    return restoreSvgMotionBlocks(res, svgMotionBlocks);
   } catch (e) {
     console.error("Juice inline error:", e);
-    return wrappedHtml;
+    return restoreSvgMotionBlocks(wrappedHtml, svgMotionBlocks);
   }
 };

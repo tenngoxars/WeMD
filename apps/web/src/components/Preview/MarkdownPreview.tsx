@@ -17,6 +17,7 @@ import {
 } from "../../utils/mermaidConfig";
 import { renderTableBlocksForPreview } from "../../services/wechatTableRenderer";
 import { justifyImageRowsForPreview } from "../../services/imageLayoutJustify";
+import { resolveThemeAccentColor } from "../../utils/themeAccentColor";
 import {
   shouldSnapToScrollEdge,
   subscribeScrollIntent,
@@ -124,6 +125,12 @@ export function MarkdownPreview({
     };
   }, [useMathJaxForPreview]);
 
+  const lightThemeCss = getThemeCSS(theme, false);
+  const svgAccentColor = useMemo(
+    () => resolveThemeAccentColor(lightThemeCss, designerVars),
+    [lightThemeCss, designerVars],
+  );
+
   // 缓存 parser 实例，避免每次渲染都创建新实例
   const parser = useMemo(
     () =>
@@ -131,8 +138,9 @@ export function MarkdownPreview({
         showMacBar,
         mathRenderer: useMathJaxForPreview && mathJaxReady ? "auto" : "katex",
         includeSourcePosition: true,
+        svgAccentColor,
       }),
-    [showMacBar, useMathJaxForPreview, mathJaxReady],
+    [showMacBar, useMathJaxForPreview, mathJaxReady, svgAccentColor],
   );
 
   useEffect(() => {

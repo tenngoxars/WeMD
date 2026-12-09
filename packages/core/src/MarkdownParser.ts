@@ -23,6 +23,7 @@ import markdownItTableContainer from "./plugins/markdown-it-table-container";
 import markdownItLinkfoot from "./plugins/markdown-it-linkfoot";
 
 import markdownItImageFlow from "./plugins/markdown-it-imageflow";
+import markdownItSvgMotion from "./plugins/markdown-it-svg-motion";
 
 import markdownItMultiquote from "./plugins/markdown-it-multiquote";
 
@@ -40,6 +41,8 @@ export interface MarkdownParserOptions {
   showMacBar?: boolean;
   mathRenderer?: "auto" | "katex";
   includeSourcePosition?: boolean;
+  /** 互动 SVG 动效组件强调色，默认随主题主色联动 */
+  svgAccentColor?: string;
 }
 
 const MAC_CODE_DOTS = ["rgb(237,108,96)", "rgb(247,193,81)", "rgb(100,200,86)"]
@@ -114,6 +117,7 @@ export const createMarkdownParser = (options: MarkdownParserOptions = {}) => {
     .use(markdownItDeflist)
     .use(markdownItLiReplacer)
     .use(markdownItImageFlow)
+    .use(markdownItSvgMotion, { accentColor: options.svgAccentColor })
     .use(markdownItMultiquote)
     .use(markdownItMark)
     .use(markdownItUnderline)

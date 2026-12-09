@@ -10,6 +10,7 @@ import { renderWechatContainer } from "./wechatCopyService";
 import { getExportFontEmbedCss } from "./exportFonts";
 import { applyLightRootVars } from "./inlineStyleVarResolver";
 import { applyJustifiedImageRows } from "./imageLayoutJustify";
+import { expandSvgMotionsForLongImage } from "./svgMotionExport";
 
 const DEFAULT_WIDTH = 375;
 const PREFERRED_PIXEL_RATIO = 2;
@@ -302,6 +303,7 @@ const prepareExportContainer = async (
     fontFamily: options.fontFamily,
     fontFallback: options.fontFallback,
     fontSize: options.fontSize,
+    preserveMotionMeta: true,
   });
   const container = rendered.container;
 
@@ -336,6 +338,7 @@ const prepareExportContainer = async (
     container
       .querySelectorAll(".imageflow-caption")
       .forEach((caption) => caption.remove());
+    expandSvgMotionsForLongImage(container);
 
     await Promise.all(
       Array.from(container.querySelectorAll("img")).map((img) =>

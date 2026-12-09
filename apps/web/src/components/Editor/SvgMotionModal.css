@@ -1,0 +1,345 @@
+.modal-panel.svg-motion-modal {
+  width: min(820px, calc(100vw - 32px));
+  height: min(640px, calc(100vh - 32px));
+}
+
+.svg-motion-modal-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  gap: 14px;
+  padding: 16px 18px;
+  overflow: hidden;
+}
+
+.svg-motion-left {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+}
+
+.svg-motion-tabs {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  width: 100%;
+  padding: 4px;
+  border-radius: 10px;
+  background: var(--bg-secondary);
+  border: var(--border-width) solid var(--border-light);
+  flex-shrink: 0;
+}
+
+.svg-motion-tab-indicator {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
+  width: calc((100% - 8px) / 4);
+  border-radius: 7px;
+  background: var(--bg-primary);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.1);
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.svg-motion-tab {
+  position: relative;
+  z-index: 1;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 6px 6px;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: color 180ms ease;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.svg-motion-tab.active {
+  color: var(--text-primary);
+}
+
+.svg-motion-grid {
+  display: grid;
+  grid-template-columns: 320px 1fr;
+  gap: 18px;
+  flex: 1;
+  min-height: 0;
+  align-items: stretch;
+}
+
+.svg-motion-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 4px;
+  animation: svg-motion-pane-in 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes svg-motion-pane-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.svg-motion-seg {
+  display: flex;
+  gap: 6px;
+}
+
+.svg-motion-seg button {
+  flex: 1;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: var(--border-width) solid var(--border-light);
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.svg-motion-seg button.active {
+  background: var(--accent-primary);
+  color: #ffffff;
+  border-color: var(--accent-primary);
+}
+
+.svg-motion-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.svg-motion-field input:not([type="range"]),
+.svg-motion-field textarea,
+.svg-motion-input-row input,
+.svg-motion-card-item input {
+  width: 100%;
+  flex: 1;
+  min-width: 0;
+  padding: 7px 9px;
+  border-radius: 8px;
+  border: var(--border-width) solid var(--border-light);
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font-size: 12.5px;
+  font-family: inherit;
+}
+
+.svg-motion-hint-note {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.svg-motion-input-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.svg-motion-icon-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  border: var(--border-width) solid var(--border-light);
+  background: var(--bg-primary);
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.svg-motion-icon-btn:hover {
+  color: var(--text-primary);
+  background: var(--bg-hover);
+}
+
+.svg-motion-switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 2px;
+  font-size: 12.5px;
+  color: var(--text-primary);
+}
+
+.svg-motion-switch-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.svg-motion-field input[type="range"] {
+  accent-color: var(--accent-primary);
+  cursor: pointer;
+}
+
+.svg-motion-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.svg-motion-card-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 10px;
+  border: var(--border-width) solid var(--border-light);
+  background: var(--bg-secondary);
+}
+
+.svg-motion-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.svg-motion-add-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px dashed var(--border-light);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.svg-motion-add-btn:hover {
+  color: var(--text-primary);
+  border-color: var(--accent-primary);
+}
+
+.svg-motion-preview-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.svg-motion-preview-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.svg-motion-reset-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: var(--border-width) solid var(--border-light);
+  background: var(--bg-primary);
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  padding: 4px 9px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.svg-motion-reset-btn:hover {
+  color: var(--text-primary);
+}
+
+.svg-motion-preview-canvas {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  background: #ffffff;
+  border: var(--border-width) solid var(--border-light);
+  border-radius: 10px;
+  padding: 14px;
+  overflow-y: auto;
+  animation: svg-motion-pane-in 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.svg-motion-preview-canvas > section {
+  margin-block: auto !important;
+}
+
+.svg-motion-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: var(--border-width) solid var(--border-light);
+  flex-shrink: 0;
+}
+
+.svg-motion-btn-ghost,
+.svg-motion-btn-primary {
+  padding: 7px 16px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.svg-motion-btn-ghost {
+  border: var(--border-width) solid var(--border-light);
+  background: var(--bg-primary);
+  color: var(--text-primary);
+}
+
+.svg-motion-btn-primary {
+  border: none;
+  background: var(--accent-primary);
+  color: #ffffff;
+}
+
+@media (max-width: 720px) {
+  .modal-panel.svg-motion-modal {
+    height: calc(100vh - 24px);
+  }
+
+  .svg-motion-grid {
+    grid-template-columns: 1fr;
+    overflow-y: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .svg-motion-tab-indicator,
+  .svg-motion-form,
+  .svg-motion-preview-canvas {
+    transition: none;
+    animation: none;
+  }
+}
