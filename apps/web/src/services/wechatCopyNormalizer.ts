@@ -210,6 +210,28 @@ const transformWemdRootSectionToDiv = (container: HTMLElement): void => {
   container.replaceChildren(wrapper);
 };
 
+/**
+ * 微信公众号编辑器对原生 blockquote 会强制叠加宿主样式（左侧 3px 浅灰竖条），
+ * 行内 style 无法覆盖其 ::before 伪元素。复制前将 blockquote 转为保留全部样式与子节点的 section。
+ */
+const transformBlockquotesToSection = (container: HTMLElement): void => {
+  // 由内向外替换，确保嵌套多级引用均完整迁移属性与子节点
+  const blockquotes = Array.from(
+    container.querySelectorAll<HTMLElement>("blockquote"),
+  ).reverse();
+
+  blockquotes.forEach((blockquote) => {
+    const section = document.createElement("section");
+    Array.from(blockquote.attributes).forEach((attr) => {
+      section.setAttribute(attr.name, attr.value);
+    });
+    while (blockquote.firstChild) {
+      section.appendChild(blockquote.firstChild);
+    }
+    blockquote.replaceWith(section);
+  });
+};
+
 export const stripCopyMetadata = (
   container: HTMLElement,
   options?: { preserveMotionMeta?: boolean },
@@ -605,6 +627,7 @@ export const normalizeCopyContainer = (
   normalizeBlockBackgroundForWechat(container, rootBgColor);
   materializeTextColorForWechat(container);
   normalizeWechatSpecRules(container);
+  transformBlockquotesToSection(container);
 
   const hasInteractiveSvg = Boolean(
     container.querySelector('[data-mode="svg"]'),
