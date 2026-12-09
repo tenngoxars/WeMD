@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import {
   AliyunPanel,
+  OfficialHostPanel,
   QiniuPanel,
   TencentPanel,
 } from "../../components/Settings/ImageHostSettingsPanels";
@@ -90,5 +91,18 @@ describe("七牛云存储区域下拉", () => {
       screen.getByRole("option", { name: /ap-northeast-1（不可用/ }),
     ).toBeDisabled();
     expect(screen.getByRole("combobox")).toHaveValue("");
+  });
+});
+
+describe("官方图床面板说明", () => {
+  it("展示单文件上限与上传频控提示", () => {
+    render(<OfficialHostPanel activeType="official" onActivate={vi.fn()} />);
+
+    expect(screen.getByText("使用限制")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /≤ 2\.5 MB.*≤ 512 KB.*10\s*秒最多 8 张.*每分钟最多 25 张/,
+      ),
+    ).toBeInTheDocument();
   });
 });

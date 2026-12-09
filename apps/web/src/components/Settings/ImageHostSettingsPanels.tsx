@@ -156,6 +156,18 @@ export const OfficialHostPanel = ({
             <span>默认集成，专注于内容创作</span>
           </div>
         </div>
+        <div className="feature-item">
+          <div className="feature-icon">
+            <CircleAlert size={20} />
+          </div>
+          <div className="feature-text">
+            <strong>使用限制</strong>
+            <span>
+              支持 PNG/JPEG/GIF/WebP（≤ 2.5 MB）与 SVG（≤ 512 KB）；单 IP 每 10
+              秒最多 8 张、每分钟最多 25 张
+            </span>
+          </div>
+        </div>
       </div>
 
       {activeType !== "official" && (
