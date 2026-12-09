@@ -28,6 +28,7 @@ import {
 } from "./wechatMathCompat";
 import { renderMermaidBlocks } from "./wechatMermaidRenderer";
 import { renderTableBlocks } from "./wechatTableRenderer";
+import { justifyImageRowsForExport } from "./imageLayoutJustify";
 import { getDesktop } from "../lib/platformAdapter";
 
 // re-export 保持外部引用兼容
@@ -377,6 +378,7 @@ export async function renderWechatContainer(
       container,
       options.tableWrap ?? getPublishingPreference("tableWrap"),
     );
+    await justifyImageRowsForExport(container);
     scaleContainerFontSize(container, options.fontSize);
     renderMacSignDotsToImages(container);
     const { requiresExactHtmlTransport } = normalizeCopyContainer(container);

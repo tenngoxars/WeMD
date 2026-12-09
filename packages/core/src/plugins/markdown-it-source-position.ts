@@ -4,7 +4,12 @@ import Token from "markdown-it/lib/token";
 
 const SOURCE_START_ATTRIBUTE = "data-wemd-source-start";
 const SOURCE_END_ATTRIBUTE = "data-wemd-source-end";
-const STANDALONE_RENDERERS = ["fence", "math_block"] as const;
+const STANDALONE_RENDERERS = [
+  "fence",
+  "math_block",
+  "imageFlow",
+  "imageLayout",
+] as const;
 
 const hasSourceMap = (
   token: Token,

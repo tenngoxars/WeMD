@@ -43,4 +43,31 @@ describe("Toolbar 表格自动换行开关", () => {
     ).toHaveClass("active");
     expect(localStorage.getItem("wemd-table-wrap")).toBe("true");
   });
+
+  it("点击图片排版菜单展示 4 种排版并可插入横滑图组模板", () => {
+    const onInsert = vi.fn();
+    render(
+      <StorageProvider>
+        <Toolbar onInsert={onInsert} />
+      </StorageProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "图片排版" }));
+    expect(
+      screen.getByRole("button", { name: "双图并排" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "三图网格" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "1大2小拼图" }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "横滑图组" }));
+
+    expect(onInsert).toHaveBeenCalledWith(
+      "\n::: image-slider\n",
+      "\n:::\n",
+      expect.stringContaining("![图片1]"),
+    );
+  });
 });

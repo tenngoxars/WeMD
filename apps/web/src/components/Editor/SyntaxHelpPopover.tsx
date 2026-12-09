@@ -19,6 +19,9 @@ const syntaxItems = [
   { syntax: "X^2^", desc: "上标" },
   { syntax: "> [!NOTE]", desc: "提示块" },
   { syntax: "- [ ] 任务", desc: "任务列表" },
+  { syntax: "::: image-slider", desc: "横滑图组" },
+  { syntax: "::: image-2col / 3col", desc: "双图/三图并排" },
+  { syntax: "::: image-hero", desc: "1大2小拼图" },
   { syntax: "{.class #id}", desc: "块级属性" },
   { syntax: "**文字**{.class}", desc: "行内/图片属性" },
 ];
