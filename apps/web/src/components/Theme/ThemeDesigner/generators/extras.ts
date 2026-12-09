@@ -144,7 +144,10 @@ ${presets.quoteExtras}
 #wemd .imageflow-layer2 {
   white-space: nowrap;
   width: 100%;
-  overflow-x: scroll;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scroll-snap-type: x mandatory;
+  padding-bottom: 4px;
 }
 
 #wemd .imageflow-layer3 {
@@ -152,26 +155,107 @@ ${presets.quoteExtras}
   word-wrap: break-word;
   white-space: normal;
   vertical-align: top;
-  width: 80%;
+  width: auto;
   margin-right: 10px;
-  flex-shrink: 0;
+  scroll-snap-align: start;
+  border-radius: var(--wemd-image-border-radius);
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+#wemd .imageflow-layer3:last-child {
+  margin-right: 0;
 }
 
 #wemd .imageflow-img {
   display: block;
-  width: 100%;
-  height: auto;
-  max-height: 300px;
-  object-fit: contain;
+  height: 172px;
+  width: auto;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
   border-radius: var(--wemd-image-border-radius);
+  box-sizing: border-box;
 }
 
 #wemd .imageflow-caption {
   text-align: center;
-  margin-top: 0px;
-  padding-top: 0px;
+  margin: 6px 0 0;
+  padding: 0;
   color: var(--wemd-image-caption-color);
   font-size: var(--wemd-image-caption-font-size);
+  line-height: 1.5;
+}
+
+/* 扩展图片排版（双图并排 / 三图网格 / 1大2小拼图） */
+#wemd .image-layout-grid,
+#wemd .image-layout-hero {
+  margin: var(--wemd-paragraph-margin) 0;
+  padding: 0;
+  border: 0;
+}
+
+#wemd .image-layout-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin: 0 0 10px;
+  padding: 0;
+}
+
+#wemd .image-layout-row:last-child {
+  margin-bottom: 0;
+}
+
+#wemd .image-layout-cell {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+#wemd .image-layout-cell-2 {
+  width: 48.5%;
+}
+
+#wemd .image-layout-cell-3 {
+  width: 32%;
+}
+
+#wemd .image-layout-cell-empty {
+  visibility: hidden;
+}
+
+#wemd .image-layout-hero-lead {
+  width: 100%;
+  margin: 0 0 10px;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+#wemd .image-layout-hero-lead:last-child {
+  margin-bottom: 0;
+}
+
+#wemd .image-layout-img {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--wemd-image-border-radius);
+  box-sizing: border-box;
+}
+
+#wemd .image-layout-caption {
+  margin: 6px 0 0;
+  padding: 0;
+  text-align: center;
+  color: var(--wemd-image-caption-color);
+  font-size: var(--wemd-image-caption-font-size);
+  line-height: 1.5;
 }
 
 /* 提示块默认样式 */

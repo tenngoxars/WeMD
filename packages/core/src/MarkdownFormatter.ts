@@ -330,7 +330,9 @@ function protectedLines(lines: string[], env: FormatterEnv): boolean[] {
     if (
       token.type === "fence" ||
       token.type === "code_block" ||
-      token.type === "math_block"
+      token.type === "math_block" ||
+      token.type === "imageFlow" ||
+      token.type === "imageLayout"
     ) {
       mark(token.map[0], token.map[1]);
     }

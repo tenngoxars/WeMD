@@ -102,8 +102,8 @@
   box-sizing: border-box;
 }
 
-/* 强制图片自适应，修复浏览器存储模式下图片过大的问题 */
-#wemd img {
+/* 强制图片自适应，修复浏览器存储模式下图片过大的问题（不覆盖图片排版容器自带尺寸，用 :where 保持原有选择器权重） */
+#wemd img:where(:not(.imageflow-img):not(.image-layout-img)) {
   max-width: 100% !important;
   height: auto !important;
   display: block;

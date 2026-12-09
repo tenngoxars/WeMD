@@ -401,4 +401,41 @@ describe("formatMarkdown", () => {
     expect(once).toBe("他说「你好」，用 React（很好）开发。\n\n结束");
     expect(formatMarkdown(once, all)).toBe(once);
   });
+
+  it("保护单行与多行横滑图组不被标点或空格规则改坏", () => {
+    const all: FormatOptions = {
+      whitespace: true,
+      pangu: true,
+      fullwidthPunctuation: true,
+      cornerQuotes: true,
+    };
+    const inline = "<![图1](https://a.com/1.png), ![图2](https://a.com/2.png)>";
+    const container = [
+      "::: image-slider",
+      "![图1](https://a.com/1.png)",
+      "![图2](https://a.com/2.png)",
+      ":::",
+    ].join("\n");
+    const gridContainer = [
+      "::: image-2col",
+      "![对比(Before)](https://a.com/1.png)",
+      "![对比(After)](https://a.com/2.png)",
+      ":::",
+    ].join("\n");
+
+    const afterParagraph = [
+      "紧接正文React",
+      "::: image-2col",
+      "![对比(Before)](https://a.com/1.png)",
+      "![对比(After)](https://a.com/2.png)",
+      ":::",
+    ].join("\n");
+
+    expect(formatMarkdown(inline, all)).toBe(inline);
+    expect(formatMarkdown(container, all)).toBe(container);
+    expect(formatMarkdown(gridContainer, all)).toBe(gridContainer);
+    expect(formatMarkdown(afterParagraph, all)).toBe(
+      afterParagraph.replace("紧接正文React", "紧接正文 React"),
+    );
+  });
 });

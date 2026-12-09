@@ -16,6 +16,7 @@ import {
   getThemedMermaidDiagram,
 } from "../../utils/mermaidConfig";
 import { renderTableBlocksForPreview } from "../../services/wechatTableRenderer";
+import { justifyImageRowsForPreview } from "../../services/imageLayoutJustify";
 import {
   shouldSnapToScrollEdge,
   subscribeScrollIntent,
@@ -214,6 +215,12 @@ export function MarkdownPreview({
 
     renderTableBlocksForPreview(previewRef.current, tableWrapEnabled);
   }, [html, tableWrapEnabled]);
+
+  // 多图并排行按真实宽高比等高分宽，避免混排高低参差且零裁切、零灰边。
+  useEffect(() => {
+    if (!previewRef.current || !html) return;
+    return justifyImageRowsForPreview(previewRef.current);
+  }, [html]);
 
   // 滚动同步 adapter 的生命周期跟随 DOM 节点，**不能**跟随 html。
   // 挂 html 依赖会导致每敲一个字符都销毁重建一次 adapter，而注册 preview adapter

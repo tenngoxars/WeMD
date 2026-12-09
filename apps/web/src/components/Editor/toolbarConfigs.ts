@@ -5,13 +5,17 @@ import {
   Calendar,
   Clock,
   Code,
+  Columns2,
   Database,
+  GalleryHorizontalEnd,
   GitGraph,
   Heading1,
   Heading2,
   Heading3,
   Heading4,
   Italic,
+  LayoutGrid,
+  LayoutPanelTop,
   Link,
   List,
   ListOrdered,
@@ -264,5 +268,41 @@ export const blockTools: ToolbarInsertTool[] = [
     prefix: "\n---\n",
     suffix: "",
     placeholder: "",
+  },
+];
+
+// 图片排版模板集合（均基于 ::: 容器，微信原生兼容）
+export const imageLayoutTemplates: ToolbarInsertTool[] = [
+  {
+    icon: GalleryHorizontalEnd,
+    label: "横滑图组",
+    prefix: "\n::: image-slider\n",
+    suffix: "\n:::\n",
+    placeholder:
+      "![图片1](https://img.wemd.app/example.jpg)\n![图片2](https://img.wemd.app/example.jpg)",
+  },
+  {
+    icon: Columns2,
+    label: "双图并排",
+    prefix: "\n::: image-2col\n",
+    suffix: "\n:::\n",
+    placeholder:
+      "![图注1](https://img.wemd.app/example.jpg)\n![图注2](https://img.wemd.app/example.jpg)",
+  },
+  {
+    icon: LayoutGrid,
+    label: "三图网格",
+    prefix: "\n::: image-3col\n",
+    suffix: "\n:::\n",
+    placeholder:
+      "![图片1](https://img.wemd.app/example.jpg)\n![图片2](https://img.wemd.app/example.jpg)\n![图片3](https://img.wemd.app/example.jpg)",
+  },
+  {
+    icon: LayoutPanelTop,
+    label: "1大2小拼图",
+    prefix: "\n::: image-hero\n",
+    suffix: "\n:::\n",
+    placeholder:
+      "![主图说明](https://img.wemd.app/example.jpg)\n![细节1](https://img.wemd.app/example.jpg)\n![细节2](https://img.wemd.app/example.jpg)",
   },
 ];
