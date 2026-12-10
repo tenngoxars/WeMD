@@ -1,42 +1,43 @@
-import { useState, useEffect, useRef } from "react";
-import type { DesignerVariables, HeadingStyle, HeadingLevel } from "./types";
-import { defaultVariables } from "./defaults";
+import { useState, useEffect, useRef, useCallback } from "react";
+import type {
+  DesignerInspectTarget,
+  DesignerSectionId,
+  DesignerVariables,
+  HeadingStyle,
+} from "./types";
+import { defaultVariables, normalizeDesignerVariables } from "./defaults";
 import { generateCSS } from "./generateCSS";
 import {
-  GlobalSection,
-  HeadingSection,
-  ParagraphSection,
-  QuoteSection,
-  ListSection,
-  CodeSection,
-  ImageSection,
-  TableHrSection,
-  OtherSection,
-  MermaidSection,
+  AppearanceSection,
+  TypographyQuoteSection,
+  ComponentsSection,
+  CustomCssSection,
 } from "./sections";
+import { DesignerPrimaryColorContext } from "./designerContext";
 import "../ThemeDesigner.css";
 
-export type { DesignerVariables, HeadingStyle };
-export { defaultVariables };
+export type {
+  DesignerVariables,
+  HeadingStyle,
+  DesignerSectionId,
+  DesignerInspectTarget,
+};
+export { defaultVariables, normalizeDesignerVariables };
 
 interface ThemeDesignerProps {
   onCSSChange: (css: string) => void;
   onVariablesChange?: (variables: DesignerVariables) => void;
   initialVariables?: DesignerVariables;
   initialCSS?: string;
+  /** 从预览区点击元素触发的定位目标 */
+  inspectTarget?: DesignerInspectTarget | null;
 }
 
-const sections = [
-  { id: "global", label: "全局" },
-  { id: "heading", label: "标题" },
-  { id: "paragraph", label: "段落" },
-  { id: "quote", label: "引用" },
-  { id: "list", label: "列表" },
-  { id: "code", label: "代码" },
-  { id: "image", label: "图片" },
-  { id: "table", label: "表格" },
-  { id: "mermaid", label: "Mermaid" },
-  { id: "other", label: "其他" },
+const sections: { id: DesignerSectionId; label: string }[] = [
+  { id: "appearance", label: "外观" },
+  { id: "typography", label: "标题引用" },
+  { id: "components", label: "组件" },
+  { id: "customCss", label: "CSS" },
 ];
 
 export function ThemeDesigner({
@@ -44,22 +45,62 @@ export function ThemeDesigner({
   onVariablesChange,
   initialVariables,
   initialCSS,
+  inspectTarget,
 }: ThemeDesignerProps) {
-  const [variables, setVariables] = useState<DesignerVariables>(
-    initialVariables || defaultVariables,
+  const [variables, setVariables] = useState<DesignerVariables>(() =>
+    normalizeDesignerVariables(initialVariables),
   );
-  const [activeSection, setActiveSection] = useState<string>("global");
-  const [activeHeading, setActiveHeading] = useState<HeadingLevel>("h1");
+  const [activeSection, setActiveSection] =
+    useState<DesignerSectionId>("appearance");
+
+  const contentRef = useRef<HTMLDivElement | null>(null);
+  const flashTimerRef = useRef<number | null>(null);
+  const flashElRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
-    if (initialVariables) {
-      setVariables(initialVariables);
-    } else {
-      setVariables(defaultVariables);
-    }
+    setVariables(normalizeDesignerVariables(initialVariables));
   }, [initialVariables]);
 
-  // 使用 ref 存储回调函数，避免将其作为 useEffect 依赖导致无限循环
+  // 响应预览区点击定位
+  useEffect(() => {
+    if (!inspectTarget) return;
+    setActiveSection(inspectTarget.section);
+    const frame = window.requestAnimationFrame(() => {
+      const container = contentRef.current;
+      if (!container) return;
+      if (inspectTarget.blockId) {
+        const block = container.querySelector<HTMLElement>(
+          `[data-block="${inspectTarget.blockId}"]`,
+        );
+        if (block) {
+          block.scrollIntoView({ behavior: "smooth", block: "nearest" });
+          if (flashTimerRef.current !== null) {
+            window.clearTimeout(flashTimerRef.current);
+          }
+          flashElRef.current?.classList.remove("ds-block-flash");
+          block.classList.remove("ds-block-flash");
+          void block.offsetWidth;
+          block.classList.add("ds-block-flash");
+          flashElRef.current = block;
+          flashTimerRef.current = window.setTimeout(() => {
+            block.classList.remove("ds-block-flash");
+            flashTimerRef.current = null;
+          }, 700);
+          return;
+        }
+      }
+      container.scrollTop = 0;
+    });
+    return () => {
+      window.cancelAnimationFrame(frame);
+      if (flashTimerRef.current !== null) {
+        window.clearTimeout(flashTimerRef.current);
+        flashTimerRef.current = null;
+      }
+      flashElRef.current?.classList.remove("ds-block-flash");
+    };
+  }, [inspectTarget]);
+
   const onCSSChangeRef = useRef(onCSSChange);
   const onVariablesChangeRef = useRef(onVariablesChange);
   useEffect(() => {
@@ -79,108 +120,100 @@ export function ThemeDesigner({
     onVariablesChangeRef.current?.(variables);
   }, [variables]);
 
-  const updateVariable = <K extends keyof DesignerVariables>(
-    key: K,
-    value: DesignerVariables[K],
-  ) => {
-    setVariables((prev) => ({ ...prev, [key]: value }));
-  };
+  const commitChange = useCallback(
+    (updater: (prev: DesignerVariables) => DesignerVariables) => {
+      setVariables((prev) => {
+        const next = updater(prev);
+        return JSON.stringify(prev) === JSON.stringify(next) ? prev : next;
+      });
+    },
+    [],
+  );
 
-  const updateHeading = (level: HeadingLevel, style: Partial<HeadingStyle>) => {
-    setVariables((prev) => ({
-      ...prev,
-      [level]: { ...prev[level], ...style },
-    }));
-  };
+  const updateVariable = useCallback(
+    <K extends keyof DesignerVariables>(
+      key: K,
+      value: DesignerVariables[K],
+    ) => {
+      commitChange((prev) => ({ ...prev, [key]: value }));
+    },
+    [commitChange],
+  );
 
-  const handlePrimaryColorChange = (newColor: string) => {
-    setVariables((prev) => ({
-      ...prev,
-      primaryColor: newColor,
-      listMarkerColor: newColor,
-      listMarkerColorL2: newColor,
-    }));
-  };
+  const patchVariables = useCallback(
+    (updates: Partial<DesignerVariables>) => {
+      commitChange((prev) => ({ ...prev, ...updates }));
+    },
+    [commitChange],
+  );
+
+  const hasCustomCss = Boolean(variables.customCss?.trim());
 
   return (
-    <div className="theme-designer">
-      {/* 分类 Tab */}
-      <div className="designer-tabs">
-        {sections.map((section) => (
-          <button
-            key={section.id}
-            className={`designer-tab ${activeSection === section.id ? "active" : ""}`}
-            onClick={() => setActiveSection(section.id)}
-          >
-            {section.label}
-          </button>
-        ))}
+    <DesignerPrimaryColorContext.Provider value={variables.primaryColor}>
+      <div className="theme-designer">
+        {/* 整行圆角分段导航 */}
+        <div className="ds-header">
+          <div className="ds-tabs" role="tablist">
+            {sections.map((section) => (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeSection === section.id}
+                key={section.id}
+                className={`ds-tab ${activeSection === section.id ? "active" : ""}`}
+                onClick={() => setActiveSection(section.id)}
+              >
+                <span>{section.label}</span>
+                {section.id === "customCss" && hasCustomCss && (
+                  <span className="ds-tab-dot" aria-label="已填写自定义样式" />
+                )}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="ds-content" ref={contentRef}>
+          {activeSection === "appearance" && (
+            <AppearanceSection
+              variables={variables}
+              updateVariable={updateVariable}
+              patchVariables={patchVariables}
+              commitVariables={commitChange}
+              inspectTarget={inspectTarget}
+            />
+          )}
+
+          {activeSection === "typography" && (
+            <TypographyQuoteSection
+              variables={variables}
+              updateVariable={updateVariable}
+              patchVariables={patchVariables}
+              commitVariables={commitChange}
+              inspectTarget={inspectTarget}
+            />
+          )}
+
+          {activeSection === "components" && (
+            <ComponentsSection
+              variables={variables}
+              updateVariable={updateVariable}
+              patchVariables={patchVariables}
+              commitVariables={commitChange}
+              inspectTarget={inspectTarget}
+            />
+          )}
+
+          {activeSection === "customCss" && (
+            <CustomCssSection
+              variables={variables}
+              updateVariable={updateVariable}
+              patchVariables={patchVariables}
+              commitVariables={commitChange}
+            />
+          )}
+        </div>
       </div>
-
-      <div className="designer-content">
-        {activeSection === "global" && (
-          <GlobalSection
-            variables={variables}
-            updateVariable={updateVariable}
-            handlePrimaryColorChange={handlePrimaryColorChange}
-          />
-        )}
-
-        {activeSection === "heading" && (
-          <HeadingSection
-            variables={variables}
-            updateVariable={updateVariable}
-            activeHeading={activeHeading}
-            setActiveHeading={setActiveHeading}
-            updateHeading={updateHeading}
-          />
-        )}
-
-        {activeSection === "paragraph" && (
-          <ParagraphSection
-            variables={variables}
-            updateVariable={updateVariable}
-          />
-        )}
-
-        {activeSection === "quote" && (
-          <QuoteSection variables={variables} updateVariable={updateVariable} />
-        )}
-
-        {activeSection === "list" && (
-          <ListSection variables={variables} updateVariable={updateVariable} />
-        )}
-
-        {activeSection === "code" && (
-          <CodeSection
-            variables={variables}
-            updateVariable={updateVariable}
-            setVariables={setVariables}
-          />
-        )}
-
-        {activeSection === "image" && (
-          <ImageSection variables={variables} updateVariable={updateVariable} />
-        )}
-
-        {activeSection === "table" && (
-          <TableHrSection
-            variables={variables}
-            updateVariable={updateVariable}
-          />
-        )}
-
-        {activeSection === "mermaid" && (
-          <MermaidSection
-            variables={variables}
-            updateVariable={updateVariable}
-          />
-        )}
-
-        {activeSection === "other" && (
-          <OtherSection variables={variables} updateVariable={updateVariable} />
-        )}
-      </div>
-    </div>
+    </DesignerPrimaryColorContext.Provider>
   );
 }

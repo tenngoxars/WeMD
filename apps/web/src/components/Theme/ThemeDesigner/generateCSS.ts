@@ -64,6 +64,10 @@ export function generateCSS(v: DesignerVariables): string {
     "'",
   );
 
+  const customCssBlock = v.customCss?.trim()
+    ? `/* 自定义覆盖样式 */\n${v.customCss.trim()}`
+    : "";
+
   return [
     "/* 可视化设计器生成 */",
     "/* CSS 变量说明：apps/web/src/components/Theme/ThemeDesigner/VARIABLES.md */",
@@ -77,5 +81,8 @@ export function generateCSS(v: DesignerVariables): string {
     }),
     generateComponents(v, { quotePreset }),
     generateExtras(v, { headingExtras, quoteExtras: quotePreset.extra }),
-  ].join("\n\n");
+    customCssBlock,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
 }

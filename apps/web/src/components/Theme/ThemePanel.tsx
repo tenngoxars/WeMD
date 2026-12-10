@@ -1,12 +1,24 @@
-import { useEffect, useMemo, useState, useRef } from "react";
+import { useEffect, useMemo, useState, useRef, useCallback } from "react";
 import toast from "react-hot-toast";
 import { useEditorStore } from "../../store/editorStore";
 import { useThemeStore } from "../../store/themeStore";
 import { isThemeSelectable } from "../../store/themes/builtInThemes";
 import { useHistoryStore } from "../../store/historyStore";
+import { useUITheme } from "../../hooks/useUITheme";
 import { platformActions } from "../../lib/platformAdapter";
-import { type DesignerVariables, defaultVariables } from "./ThemeDesigner";
+import {
+  type DesignerInspectTarget,
+  type DesignerSectionId,
+  type DesignerVariables,
+  defaultVariables,
+  normalizeDesignerVariables,
+} from "./ThemeDesigner";
+import type { ElementsBlockId, HeadingLevel } from "./ThemeDesigner/types";
 import { generateCSS } from "./ThemeDesigner/generateCSS";
+import type {
+  PreviewColorScheme,
+  PreviewViewportMode,
+} from "./ThemeLivePreview";
 import { ThemePanelView } from "./ThemePanelView";
 import "./ThemePanel.css";
 
@@ -15,16 +27,12 @@ interface ThemePanelProps {
   onClose: () => void;
 }
 
-const normalizeDesignerVariables = (
-  variables?: DesignerVariables,
-): DesignerVariables => ({
-  ...defaultVariables,
-  ...variables,
-  h1: { ...defaultVariables.h1, ...variables?.h1 },
-  h2: { ...defaultVariables.h2, ...variables?.h2 },
-  h3: { ...defaultVariables.h3, ...variables?.h3 },
-  h4: { ...defaultVariables.h4, ...variables?.h4 },
-});
+type PendingNavigation =
+  | { type: "select"; themeId: string }
+  | { type: "create" }
+  | { type: "import" }
+  | { type: "close" }
+  | null;
 
 const areDesignerVariablesEqual = (
   a?: DesignerVariables,
@@ -51,12 +59,15 @@ export function ThemePanel({ open, onClose }: ThemePanelProps) {
   const workspaceFileBroken = useThemeStore(
     (state) => state.workspaceFileBroken,
   );
+  const uiTheme = useUITheme((state) => state.theme);
+
   const storageHint =
     workspaceBackend && !workspaceFileBroken
       ? "保存在当前本地文件夹，换浏览器或设备打开同一文件夹即可继续使用"
       : workspaceFileBroken
         ? "本地文件夹中的主题文件无法读取，本次保存仅留在本机"
         : "保存在当前浏览器，启用本地文件夹后会随文件夹一起保存";
+
   const persistSnapshot = useHistoryStore(
     (state) => state.persistActiveSnapshot,
   );
@@ -73,6 +84,7 @@ export function ThemePanel({ open, onClose }: ThemePanelProps) {
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const exportMenuRef = useRef<HTMLDivElement | null>(null);
+  const inspectTokenRef = useRef(0);
 
   const allThemes = useMemo(
     () => [
@@ -95,6 +107,8 @@ export function ThemePanel({ open, onClose }: ThemePanelProps) {
   );
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [showConvertConfirm, setShowConvertConfirm] = useState(false);
+  const [pendingNav, setPendingNav] = useState<PendingNavigation>(null);
   const [editorMode, setEditorMode] = useState<"visual" | "css">("visual");
   const [originalName, setOriginalName] = useState("");
   const [originalCss, setOriginalCss] = useState("");
@@ -102,9 +116,16 @@ export function ThemePanel({ open, onClose }: ThemePanelProps) {
     DesignerVariables | undefined
   >(undefined);
   const [useCurrentArticle, setUseCurrentArticle] = useState(true);
+  const [viewportMode, setViewportMode] =
+    useState<PreviewViewportMode>("desktop");
+  const [colorScheme, setColorScheme] = useState<PreviewColorScheme>(() =>
+    uiTheme === "dark" ? "dark" : "light",
+  );
+  const [inspectTarget, setInspectTarget] =
+    useState<DesignerInspectTarget | null>(null);
 
   const selectedTheme = allThemes.find((item) => item.id === selectedThemeId);
-  const isCustomTheme = selectedTheme && !selectedTheme.isBuiltIn;
+  const isCustomTheme = Boolean(selectedTheme && !selectedTheme.isBuiltIn);
 
   useEffect(() => {
     setExportMenuOpen(false);
@@ -113,6 +134,8 @@ export function ThemePanel({ open, onClose }: ThemePanelProps) {
   useEffect(() => {
     if (!open) {
       setExportMenuOpen(false);
+      setPendingNav(null);
+      setShowConvertConfirm(false);
     }
   }, [open]);
 
@@ -121,11 +144,53 @@ export function ThemePanel({ open, onClose }: ThemePanelProps) {
   const hasDesignerChanges =
     isVisualCustom &&
     !areDesignerVariablesEqual(designerVariables, originalDesignerVariables);
-  const hasChanges =
+  const hasChanges = Boolean(
     isCustomTheme &&
-    (nameInput !== originalName ||
-      cssInput !== originalCss ||
-      hasDesignerChanges);
+      (nameInput !== originalName ||
+        cssInput !== originalCss ||
+        hasDesignerChanges),
+  );
+  const hasUnsavedDraft = Boolean(
+    hasChanges ||
+      (isCreating &&
+        creationStep === "editing" &&
+        (nameInput.trim().length > 0 ||
+          (editorMode === "css" && cssInput.trim().length > 0) ||
+          (editorMode === "visual" &&
+            !areDesignerVariablesEqual(designerVariables, defaultVariables)))),
+  );
+
+  const hydrateEditor = useCallback(
+    (target: (typeof allThemes)[number] | undefined) => {
+      if (!target) {
+        setEditorMode("css");
+        setDesignerVariables(undefined);
+        setOriginalDesignerVariables(undefined);
+        setOriginalName("");
+        setOriginalCss("");
+      } else {
+        setSelectedThemeId(target.id);
+        setNameInput(target.name);
+        setCssInput(target.css);
+        setEditorMode(target.editorMode || "css");
+        const nextVars =
+          target.editorMode === "visual"
+            ? normalizeDesignerVariables(target.designerVariables)
+            : undefined;
+        setDesignerVariables(nextVars);
+        setOriginalDesignerVariables(nextVars);
+        setOriginalName(target.name);
+        setOriginalCss(target.css);
+      }
+      setVisualCss("");
+      setIsCreating(false);
+      setCreationStep("select-mode");
+      setShowDeleteConfirm(false);
+      setShowConvertConfirm(false);
+      setInspectTarget(null);
+    },
+    [],
+  );
 
   const prevOpenRef = useRef(false);
   useEffect(() => {
@@ -133,59 +198,21 @@ export function ThemePanel({ open, onClose }: ThemePanelProps) {
     prevOpenRef.current = open;
 
     if (open && !wasOpen) {
-      const currentTheme = allThemes.find((item) => item.id === theme);
-      if (currentTheme) {
-        setSelectedThemeId(currentTheme.id);
-        setNameInput(currentTheme.name);
-        setCssInput(currentTheme.css);
-        setEditorMode(currentTheme.editorMode || "css");
-        const nextDesignerVariables =
-          currentTheme.editorMode === "visual"
-            ? normalizeDesignerVariables(currentTheme.designerVariables)
-            : undefined;
-        setDesignerVariables(nextDesignerVariables);
-        setOriginalDesignerVariables(nextDesignerVariables);
-        setOriginalName(currentTheme.name);
-        setOriginalCss(currentTheme.css);
-      } else {
-        setEditorMode("css");
-        setDesignerVariables(undefined);
-        setOriginalDesignerVariables(undefined);
-        setOriginalName("");
-        setOriginalCss("");
-      }
-      setIsCreating(false);
-      setCreationStep("select-mode");
-      setShowDeleteConfirm(false);
-      setVisualCss("");
+      setColorScheme(uiTheme === "dark" ? "dark" : "light");
+      hydrateEditor(allThemes.find((item) => item.id === theme));
+      setPendingNav(null);
     }
-  }, [open, theme, allThemes]);
+  }, [open, theme, allThemes, uiTheme, hydrateEditor]);
 
-  const handleSelectTheme = (themeId: string) => {
-    const target = allThemes.find((item) => item.id === themeId);
-    if (!target) return;
+  const applySelectTheme = useCallback(
+    (themeId: string) => {
+      const target = allThemes.find((item) => item.id === themeId);
+      if (target) hydrateEditor(target);
+    },
+    [allThemes, hydrateEditor],
+  );
 
-    setSelectedThemeId(themeId);
-    setNameInput(target.name);
-    setCssInput(target.css);
-    setEditorMode(target.editorMode || "css");
-    setVisualCss("");
-
-    const nextDesignerVariables =
-      target.editorMode === "visual"
-        ? normalizeDesignerVariables(target.designerVariables)
-        : undefined;
-    setDesignerVariables(nextDesignerVariables);
-    setOriginalDesignerVariables(nextDesignerVariables);
-
-    setOriginalName(target.name);
-    setOriginalCss(target.css);
-    setIsCreating(false);
-    setCreationStep("select-mode");
-    setShowDeleteConfirm(false);
-  };
-
-  const handleCreateNew = () => {
+  const applyCreateNew = useCallback(() => {
     setIsCreating(true);
     setCreationStep("select-mode");
     setSelectedThemeId("");
@@ -195,10 +222,65 @@ export function ThemePanel({ open, onClose }: ThemePanelProps) {
     setDesignerVariables(undefined);
     setOriginalDesignerVariables(undefined);
     setShowDeleteConfirm(false);
+    setShowConvertConfirm(false);
+    setInspectTarget(null);
+  }, []);
+
+  const handleSelectTheme = (themeId: string) => {
+    if (themeId === selectedThemeId && !isCreating) return;
+    if (hasUnsavedDraft) {
+      setPendingNav({ type: "select", themeId });
+      return;
+    }
+    applySelectTheme(themeId);
+  };
+
+  const handleCreateNew = () => {
+    if (hasUnsavedDraft) {
+      setPendingNav({ type: "create" });
+      return;
+    }
+    applyCreateNew();
+  };
+
+  const handleRequestImport = () => {
+    if (hasUnsavedDraft) {
+      setPendingNav({ type: "import" });
+      return;
+    }
+    fileInputRef.current?.click();
+  };
+
+  const handleRequestClose = () => {
+    if (hasUnsavedDraft) {
+      setPendingNav({ type: "close" });
+      return;
+    }
+    onClose();
+  };
+
+  const executePendingNav = (nav: PendingNavigation) => {
+    setPendingNav(null);
+    if (!nav) return;
+    if (nav.type === "select") {
+      applySelectTheme(nav.themeId);
+    } else if (nav.type === "create") {
+      applyCreateNew();
+    } else if (nav.type === "import") {
+      fileInputRef.current?.click();
+    } else if (nav.type === "close") {
+      onClose();
+    }
   };
 
   const handleSelectCreationMode = (mode: "visual" | "css") => {
     setEditorMode(mode);
+    if (mode === "visual") {
+      const normalized = normalizeDesignerVariables(defaultVariables);
+      setDesignerVariables(normalized);
+      setVisualCss(generateCSS(normalized));
+      setCssInput(generateCSS(normalized));
+    }
     setCreationStep("editing");
   };
 
@@ -214,6 +296,23 @@ export function ThemePanel({ open, onClose }: ThemePanelProps) {
   const handleCssInputChange = (value: string) => {
     setCssInput(value);
   };
+
+  const handleInspectElement = useCallback(
+    (
+      section: DesignerSectionId,
+      blockId?: ElementsBlockId,
+      headingLevel?: HeadingLevel,
+    ) => {
+      inspectTokenRef.current += 1;
+      setInspectTarget({
+        section,
+        blockId,
+        headingLevel,
+        token: inspectTokenRef.current,
+      });
+    },
+    [],
+  );
 
   useEffect(() => {
     if (!exportMenuOpen) return;
@@ -242,34 +341,14 @@ export function ThemePanel({ open, onClose }: ThemePanelProps) {
     };
   }, [exportMenuOpen]);
 
-  const handleApply = async () => {
-    if (isCustomTheme && hasChanges) {
-      const cssToVerify =
-        editorMode === "visual" ? visualCss || cssInput : cssInput;
-      if (!nameInput.trim() || !cssToVerify.trim()) {
-        toast.error("无法保存更改：主题名称或内容不能为空");
-        return;
-      }
-      await handleSave();
-    }
-
-    selectTheme(selectedThemeId);
-    if (platformActions.shouldPersistHistory()) {
-      const state = useEditorStore.getState();
-      await persistActiveSnapshot({
-        markdown: state.markdown,
-        theme: selectedThemeId,
-        customCSS: "",
-        themeName: selectedTheme?.name || "默认主题",
-      });
-    }
-    onClose();
-  };
-
-  const handleSave = async () => {
+  const handleSave = async (): Promise<boolean> => {
     if (isCreating) {
       const cssToSave =
         editorMode === "visual" ? visualCss || cssInput : cssInput;
+      if (!nameInput.trim() || !cssToSave.trim()) {
+        toast.error("无法保存：主题名称或样式内容不能为空");
+        return false;
+      }
       const newTheme = createTheme(
         nameInput,
         editorMode,
@@ -289,15 +368,16 @@ export function ThemePanel({ open, onClose }: ThemePanelProps) {
       }
 
       setSelectedThemeId(newTheme.id);
+      setNameInput(newTheme.name);
       setCssInput(cssToSave);
-      setOriginalName(nameInput);
+      setOriginalName(newTheme.name);
       setOriginalCss(cssToSave);
       setOriginalDesignerVariables(
         editorMode === "visual" ? designerVariables : undefined,
       );
       setIsCreating(false);
       toast.success("主题创建成功");
-      return;
+      return true;
     }
 
     if (isCustomTheme) {
@@ -307,12 +387,18 @@ export function ThemePanel({ open, onClose }: ThemePanelProps) {
         ? generateCSS(designerVariables)
         : cssInput;
 
+      if (!nameInput.trim() || !cssToSave.trim()) {
+        toast.error("无法保存更改：主题名称或内容不能为空");
+        return false;
+      }
+
+      const trimmedName = nameInput.trim() || "未命名主题";
       const updates: {
         name: string;
         css: string;
         designerVariables?: DesignerVariables;
       } = {
-        name: nameInput.trim() || "未命名主题",
+        name: trimmedName,
         css: cssToSave,
       };
       if (isVisualMode) {
@@ -328,18 +414,75 @@ export function ThemePanel({ open, onClose }: ThemePanelProps) {
             markdown: editorState.markdown,
             theme: selectedThemeId,
             customCSS: "",
-            themeName: nameInput.trim() || "未命名主题",
+            themeName: trimmedName,
           });
         }
       }
 
-      setOriginalName(nameInput.trim() || "未命名主题");
-      setOriginalCss(cssInput);
+      setNameInput(trimmedName);
+      setOriginalName(trimmedName);
+      setOriginalCss(cssToSave);
+      setCssInput(cssToSave);
       setOriginalDesignerVariables(
         isVisualMode ? designerVariables : undefined,
       );
       toast.success("主题已保存");
+      return true;
     }
+
+    return true;
+  };
+
+  const handleApply = async () => {
+    if (isCustomTheme && hasChanges) {
+      const saved = await handleSave();
+      if (!saved) return;
+    }
+
+    selectTheme(selectedThemeId);
+    if (platformActions.shouldPersistHistory()) {
+      const state = useEditorStore.getState();
+      await persistActiveSnapshot({
+        markdown: state.markdown,
+        theme: selectedThemeId,
+        customCSS: "",
+        themeName: nameInput.trim() || selectedTheme?.name || "默认主题",
+      });
+    }
+    onClose();
+  };
+
+  const handleConfirmSaveAndContinue = async () => {
+    const saved = await handleSave();
+    if (!saved) return;
+    executePendingNav(pendingNav);
+  };
+
+  const handleConvertToCss = () => {
+    if (!isVisualCustom || !selectedTheme) return;
+    const finalCss = designerVariables
+      ? generateCSS(designerVariables)
+      : visualCss || cssInput;
+    const trimmedName = nameInput.trim() || selectedTheme.name;
+
+    updateTheme(selectedThemeId, {
+      name: trimmedName,
+      css: finalCss,
+      editorMode: "css",
+      designerVariables: undefined,
+    });
+
+    setEditorMode("css");
+    setNameInput(trimmedName);
+    setCssInput(finalCss);
+    setVisualCss("");
+    setDesignerVariables(undefined);
+    setOriginalName(trimmedName);
+    setOriginalCss(finalCss);
+    setOriginalDesignerVariables(undefined);
+    setShowConvertConfirm(false);
+    setInspectTarget(null);
+    toast.success("已转换为纯 CSS 主题，可自由编辑全部样式");
   };
 
   const handleDeleteClick = () => {
@@ -351,7 +494,7 @@ export function ThemePanel({ open, onClose }: ThemePanelProps) {
     if (!isCustomTheme) return;
     deleteTheme(selectedThemeId);
     selectTheme("default");
-    handleSelectTheme("default");
+    applySelectTheme("default");
     setShowDeleteConfirm(false);
     toast.success("主题已删除");
   };
@@ -362,23 +505,28 @@ export function ThemePanel({ open, onClose }: ThemePanelProps) {
       selectedThemeId,
       `${selectedTheme.name} (副本)`,
     );
-    handleSelectTheme(duplicated.id);
+    applySelectTheme(duplicated.id);
     toast.success("主题已复制");
   };
 
   const handleCancelCreate = () => {
     setIsCreating(false);
     if (theme) {
-      handleSelectTheme(theme);
+      applySelectTheme(theme);
     }
   };
 
   const handleImportThemeFile = async (file: File) => {
+    const prevIds = new Set(customThemesFromStore.map((t) => t.id));
     const success = await importTheme(file);
     if (success) {
       toast.success("主题导入成功");
+      // 若 store 是真实状态，选中最新导入的主题方便立刻预览编辑
+      const nextThemes = useThemeStore.getState?.()?.customThemes ?? [];
+      const imported = nextThemes.find((t) => !prevIds.has(t.id));
+      if (imported) hydrateEditor(imported);
     } else {
-      toast.error("导入失败，请检查文件格式");
+      toast.error("导入失败，请检查 JSON 或 CSS 文件格式");
     }
   };
 
@@ -400,39 +548,53 @@ export function ThemePanel({ open, onClose }: ThemePanelProps) {
   return (
     <ThemePanelView
       open={open}
-      onClose={onClose}
+      onClose={handleRequestClose}
       fileInputRef={fileInputRef}
       builtInThemes={builtInThemes}
       customThemes={customThemes}
       selectedTheme={selectedTheme}
       selectedThemeId={selectedThemeId}
-      isCustomTheme={Boolean(isCustomTheme)}
+      isCustomTheme={isCustomTheme}
       isCreating={isCreating}
       creationStep={creationStep}
-      editorMode={editorMode}
       isVisualEditing={Boolean(isVisualEditing)}
       showDeleteConfirm={showDeleteConfirm}
+      showConvertConfirm={showConvertConfirm}
+      showUnsavedConfirm={Boolean(pendingNav)}
       storageHint={storageHint}
       useCurrentArticle={useCurrentArticle}
+      viewportMode={viewportMode}
+      colorScheme={colorScheme}
       previewCss={previewCss}
       designerVariables={designerVariables}
+      inspectTarget={inspectTarget}
       nameInput={nameInput}
       cssInput={cssInput}
       canSave={canSave}
-      hasChanges={Boolean(hasChanges)}
+      hasChanges={hasChanges}
       exportMenuOpen={exportMenuOpen}
       exportMenuRef={exportMenuRef}
       onSelectTheme={handleSelectTheme}
       onCreateNew={handleCreateNew}
+      onRequestImport={handleRequestImport}
       onImportThemeFile={handleImportThemeFile}
       onSelectCreationMode={handleSelectCreationMode}
       onSetUseCurrentArticle={setUseCurrentArticle}
+      onSetViewportMode={setViewportMode}
+      onSetColorScheme={setColorScheme}
+      onInspectElement={isVisualEditing ? handleInspectElement : undefined}
       onVisualCssChange={handleVisualCssChange}
       onVariablesChange={handleVariablesChange}
       onNameInputChange={setNameInput}
       onCssInputChange={handleCssInputChange}
       onCloseDeleteConfirm={() => setShowDeleteConfirm(false)}
       onConfirmDelete={handleConfirmDelete}
+      onOpenConvertConfirm={() => setShowConvertConfirm(true)}
+      onCloseConvertConfirm={() => setShowConvertConfirm(false)}
+      onConfirmConvertToCss={handleConvertToCss}
+      onDismissUnsaved={() => setPendingNav(null)}
+      onDiscardUnsaved={() => executePendingNav(pendingNav)}
+      onSaveAndContinueUnsaved={handleConfirmSaveAndContinue}
       onCancelCreate={handleCancelCreate}
       onDuplicate={handleDuplicate}
       onToggleExportMenu={() => setExportMenuOpen((prev) => !prev)}

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { ThemePanel } from "../../components/Theme/ThemePanel";
 import { useThemeStore } from "../../store/themeStore";
 import { useEditorStore } from "../../store/editorStore";
@@ -18,11 +18,16 @@ vi.mock("../../lib/platformAdapter", () => ({
 }));
 
 // Mock ThemeDesigner to avoid complex dependencies
-vi.mock("../../components/Theme/ThemeDesigner", () => ({
-  ThemeDesigner: () => <div data-testid="theme-designer">Theme Designer</div>,
-  defaultVariables: {},
-  generateCSS: () => "",
-}));
+vi.mock("../../components/Theme/ThemeDesigner", async (importOriginal) => {
+  const actual =
+    await importOriginal<
+      typeof import("../../components/Theme/ThemeDesigner")
+    >();
+  return {
+    ...actual,
+    ThemeDesigner: () => <div data-testid="theme-designer">Theme Designer</div>,
+  };
+});
 
 describe("ThemePanel", () => {
   const mockSelectTheme = vi.fn();
@@ -56,6 +61,16 @@ describe("ThemePanel", () => {
       css: "body{}",
       isBuiltIn: false,
       editorMode: "css" as const,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    },
+    {
+      id: "visual1",
+      name: "可视化主题",
+      css: "#wemd {}",
+      isBuiltIn: false,
+      editorMode: "visual" as const,
+      designerVariables: undefined,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     },
@@ -93,6 +108,11 @@ describe("ThemePanel", () => {
       };
       return selector(state);
     });
+    (useThemeStore as unknown as { getState: () => unknown }).getState =
+      () => ({
+        themeId: "default",
+        customThemes: mockThemes.filter((theme) => !theme.isBuiltIn),
+      });
 
     // Setup editor store mock
     vi.mocked(useEditorStore).mockImplementation(((
@@ -125,11 +145,21 @@ describe("ThemePanel", () => {
       };
       return selector(state);
     });
+    (useThemeStore as unknown as { getState: () => unknown }).getState =
+      () => ({
+        themeId: "default",
+        customThemes: mockThemes.filter((theme) => !theme.isBuiltIn),
+      });
 
     vi.mocked(useUITheme).mockImplementation((selector) => {
       const state = { theme: "default" as const, setTheme: vi.fn() };
       return selector(state);
     });
+    (useThemeStore as unknown as { getState: () => unknown }).getState =
+      () => ({
+        themeId: "default",
+        customThemes: mockThemes.filter((theme) => !theme.isBuiltIn),
+      });
   });
 
   it("renders when open", () => {
@@ -186,5 +216,81 @@ describe("ThemePanel", () => {
     expect(screen.getByText("选择创建方式")).toBeInTheDocument();
     expect(screen.getByText("可视化设计")).toBeInTheDocument();
     expect(screen.getByText("手写 CSS")).toBeInTheDocument();
+  });
+
+  it("intercepts switching themes when there are unsaved changes", () => {
+    render(<ThemePanel open={true} onClose={() => {}} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "自定义主题" }));
+    const nameInput = screen.getByPlaceholderText("输入主题名称...");
+    fireEvent.change(nameInput, { target: { value: "已改名未保存" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "默认主题" }));
+    expect(screen.getByText("有未保存的更改")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "继续编辑" }));
+    expect(screen.queryByText("有未保存的更改")).not.toBeInTheDocument();
+    expect(nameInput).toHaveValue("已改名未保存");
+
+    fireEvent.click(screen.getByRole("button", { name: "默认主题" }));
+    fireEvent.click(screen.getByRole("button", { name: "放弃更改" }));
+    expect(screen.getByPlaceholderText("输入主题名称...")).toHaveValue(
+      "默认主题",
+    );
+  });
+
+  it("supports converting a visual theme to pure CSS mode", () => {
+    render(<ThemePanel open={true} onClose={() => {}} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "可视化主题" }));
+    fireEvent.click(screen.getByRole("button", { name: "转为纯 CSS" }));
+    expect(screen.getByText("转为纯 CSS 主题？")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "确认转换" }));
+    expect(mockUpdateTheme).toHaveBeenCalledWith(
+      "visual1",
+      expect.objectContaining({
+        editorMode: "css",
+        designerVariables: undefined,
+      }),
+    );
+  });
+
+  it("supports toggling preview viewport and color scheme independently", () => {
+    render(<ThemePanel open={true} onClose={() => {}} />);
+
+    fireEvent.click(screen.getByLabelText("手机预览"));
+    fireEvent.click(screen.getByLabelText("深色预览"));
+
+    const preview = document.querySelector(".theme-live-preview");
+    expect(preview).toHaveAttribute("data-viewport", "mobile");
+    expect(preview).toHaveAttribute("data-color-scheme", "dark");
+  });
+
+  it("accepts both .json and .css files for theme import", () => {
+    render(<ThemePanel open={true} onClose={() => {}} />);
+    const fileInput = document.querySelector(
+      'input[type="file"]',
+    ) as HTMLInputElement;
+    expect(fileInput.accept).toBe(".json,.css");
+  });
+
+  it("intercepts import when there are unsaved changes and trims saved name", async () => {
+    render(<ThemePanel open={true} onClose={() => {}} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "自定义主题" }));
+    const nameInput = screen.getByPlaceholderText("输入主题名称...");
+    fireEvent.change(nameInput, { target: { value: "  新名称  " } });
+
+    fireEvent.click(screen.getByText("导入主题"));
+    expect(screen.getByText("有未保存的更改")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "继续编辑" }));
+    fireEvent.click(screen.getByRole("button", { name: "保存修改" }));
+
+    await waitFor(() => {
+      expect(nameInput).toHaveValue("新名称");
+      expect(screen.getByRole("button", { name: "保存修改" })).toBeDisabled();
+    });
   });
 });

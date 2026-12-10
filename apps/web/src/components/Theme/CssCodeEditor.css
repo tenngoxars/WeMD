@@ -1,0 +1,151 @@
+/* CSS 代码编辑器（CodeMirror 6 + 微信兼容提醒） */
+
+.css-code-editor {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  border: var(--border-width) solid var(--border-light);
+  border-radius: var(--radius-md);
+  background: var(--bg-primary);
+  overflow: hidden;
+}
+
+.css-code-editor:focus-within {
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 3px
+    color-mix(in srgb, var(--accent-primary) 18%, transparent);
+}
+
+.css-code-editor.readonly {
+  background: var(--bg-secondary);
+}
+
+.css-editor-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  background: var(--bg-secondary);
+  border-bottom: 1px solid var(--border-light);
+  flex-shrink: 0;
+}
+
+.css-toolbar-spacer {
+  flex: 1;
+}
+
+.css-lint-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: var(--radius-pill);
+  font-size: 11px;
+  font-weight: 600;
+  border: 1px solid transparent;
+}
+
+.css-lint-pill.warn {
+  cursor: pointer;
+  color: #b45309;
+  background: color-mix(in srgb, #f59e0b 14%, transparent);
+  border-color: color-mix(in srgb, #f59e0b 32%, transparent);
+}
+
+.css-lint-pill.info {
+  cursor: pointer;
+  color: #1d4ed8;
+  background: color-mix(in srgb, #3b82f6 12%, transparent);
+  border-color: color-mix(in srgb, #3b82f6 28%, transparent);
+}
+
+[data-theme="dark"] .css-lint-pill.warn {
+  color: #fcd34d;
+}
+
+[data-theme="dark"] .css-lint-pill.info {
+  color: #93c5fd;
+}
+
+.css-editor-surface {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.css-editor-surface .cm-editor {
+  flex: 1;
+  height: 100%;
+  min-height: 0;
+}
+
+.css-lint-panel {
+  max-height: 132px;
+  overflow-y: auto;
+  border-top: 1px solid var(--border-light);
+  background: var(--bg-secondary);
+  display: flex;
+  flex-direction: column;
+}
+
+.css-lint-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 7px 10px;
+  border: none;
+  border-bottom: 1px solid var(--border-light);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  font-size: 11.5px;
+  color: var(--text-primary);
+  transition: background 0.15s;
+}
+
+.css-lint-item:last-child {
+  border-bottom: none;
+}
+
+.css-lint-item:hover {
+  background: var(--bg-hover);
+}
+
+.css-lint-line {
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--bg-tertiary);
+  color: var(--text-secondary);
+}
+
+.css-lint-item.warning .css-lint-line {
+  color: #b45309;
+  background: color-mix(in srgb, #f59e0b 16%, transparent);
+}
+
+[data-theme="dark"] .css-lint-item.warning .css-lint-line {
+  color: #fcd34d;
+}
+
+.css-lint-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  line-height: 1.4;
+}
+
+.css-lint-text strong {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.css-lint-suggestion {
+  color: var(--text-tertiary);
+  font-size: 11px;
+}

@@ -1,22 +1,38 @@
 import {
-  AlertTriangle,
   ChevronDown,
   Code,
   Copy,
   Download,
   Eye,
+  FileCode2,
   FileText,
   Info,
+  Monitor,
+  Moon,
   Palette,
   Plus,
+  Smartphone,
+  Sun,
   Trash2,
   Upload,
 } from "lucide-react";
 import type { MutableRefObject } from "react";
 import type { CustomTheme } from "../../store/themes/builtInThemes";
 import { Modal } from "../common/Modal";
-import { ThemeDesigner, type DesignerVariables } from "./ThemeDesigner";
-import { ThemeLivePreview } from "./ThemeLivePreview";
+import {
+  ThemeDesigner,
+  type DesignerInspectTarget,
+  type DesignerSectionId,
+  type DesignerVariables,
+} from "./ThemeDesigner";
+import type { ElementsBlockId, HeadingLevel } from "./ThemeDesigner/types";
+import {
+  ThemeLivePreview,
+  type PreviewColorScheme,
+  type PreviewViewportMode,
+} from "./ThemeLivePreview";
+import { CssCodeEditor } from "./CssCodeEditor";
+import { ThemePanelOverlays } from "./ThemePanelOverlays";
 
 interface ThemePanelViewProps {
   open: boolean;
@@ -29,14 +45,18 @@ interface ThemePanelViewProps {
   isCustomTheme: boolean;
   isCreating: boolean;
   creationStep: "select-mode" | "editing";
-  editorMode: "visual" | "css";
   isVisualEditing: boolean;
   showDeleteConfirm: boolean;
+  showConvertConfirm: boolean;
+  showUnsavedConfirm: boolean;
   /** 自定义主题当前存放位置说明 */
   storageHint: string;
   useCurrentArticle: boolean;
+  viewportMode: PreviewViewportMode;
+  colorScheme: PreviewColorScheme;
   previewCss: string;
   designerVariables: DesignerVariables | undefined;
+  inspectTarget: DesignerInspectTarget | null;
   nameInput: string;
   cssInput: string;
   canSave: boolean;
@@ -45,15 +65,29 @@ interface ThemePanelViewProps {
   exportMenuRef: MutableRefObject<HTMLDivElement | null>;
   onSelectTheme: (themeId: string) => void;
   onCreateNew: () => void;
+  onRequestImport: () => void;
   onImportThemeFile: (file: File) => Promise<void>;
   onSelectCreationMode: (mode: "visual" | "css") => void;
   onSetUseCurrentArticle: (value: boolean) => void;
+  onSetViewportMode: (mode: PreviewViewportMode) => void;
+  onSetColorScheme: (scheme: PreviewColorScheme) => void;
+  onInspectElement?: (
+    section: DesignerSectionId,
+    blockId?: ElementsBlockId,
+    headingLevel?: HeadingLevel,
+  ) => void;
   onVisualCssChange: (nextCss: string) => void;
   onVariablesChange: (vars: DesignerVariables) => void;
   onNameInputChange: (value: string) => void;
   onCssInputChange: (value: string) => void;
   onCloseDeleteConfirm: () => void;
   onConfirmDelete: () => void;
+  onOpenConvertConfirm: () => void;
+  onCloseConvertConfirm: () => void;
+  onConfirmConvertToCss: () => void;
+  onDismissUnsaved: () => void;
+  onDiscardUnsaved: () => void;
+  onSaveAndContinueUnsaved: () => void;
   onCancelCreate: () => void;
   onDuplicate: () => void;
   onToggleExportMenu: () => void;
@@ -75,13 +109,17 @@ export function ThemePanelView({
   isCustomTheme,
   isCreating,
   creationStep,
-  editorMode,
   isVisualEditing,
   showDeleteConfirm,
+  showConvertConfirm,
+  showUnsavedConfirm,
   storageHint,
   useCurrentArticle,
+  viewportMode,
+  colorScheme,
   previewCss,
   designerVariables,
+  inspectTarget,
   nameInput,
   cssInput,
   canSave,
@@ -90,15 +128,25 @@ export function ThemePanelView({
   exportMenuRef,
   onSelectTheme,
   onCreateNew,
+  onRequestImport,
   onImportThemeFile,
   onSelectCreationMode,
   onSetUseCurrentArticle,
+  onSetViewportMode,
+  onSetColorScheme,
+  onInspectElement,
   onVisualCssChange,
   onVariablesChange,
   onNameInputChange,
   onCssInputChange,
   onCloseDeleteConfirm,
   onConfirmDelete,
+  onOpenConvertConfirm,
+  onCloseConvertConfirm,
+  onConfirmConvertToCss,
+  onDismissUnsaved,
+  onDiscardUnsaved,
+  onSaveAndContinueUnsaved,
   onCancelCreate,
   onDuplicate,
   onToggleExportMenu,
@@ -121,19 +169,21 @@ export function ThemePanelView({
     >
       <div className="theme-body">
         <div className="theme-sidebar">
-          <button className="btn-new-theme" onClick={onCreateNew}>
+          <button type="button" className="btn-new-theme" onClick={onCreateNew}>
             <Plus size={16} /> 新建自定义主题
           </button>
           <button
+            type="button"
             className="btn-import-theme"
-            onClick={() => fileInputRef.current?.click()}
+            onClick={onRequestImport}
+            title="支持导入 JSON 或 CSS 主题文件"
           >
             <Upload size={16} /> 导入主题
           </button>
           <input
             type="file"
             ref={fileInputRef}
-            accept=".json"
+            accept=".json,.css"
             style={{ display: "none" }}
             onChange={async (e) => {
               const file = e.target.files?.[0];
@@ -151,11 +201,12 @@ export function ThemePanelView({
                 <p className="theme-storage-hint">{storageHint}</p>
                 {customThemes.map((item) => (
                   <button
+                    type="button"
                     key={item.id}
                     className={`theme-item ${item.id === selectedThemeId ? "active" : ""}`}
                     onClick={() => onSelectTheme(item.id)}
                   >
-                    {item.name}
+                    <span>{item.name}</span>
                   </button>
                 ))}
               </div>
@@ -165,6 +216,7 @@ export function ThemePanelView({
               <div className="theme-group-title">内置主题</div>
               {builtInThemes.map((item) => (
                 <button
+                  type="button"
                   key={item.id}
                   className={`theme-item ${item.id === selectedThemeId ? "active" : ""}`}
                   onClick={() => onSelectTheme(item.id)}
@@ -177,34 +229,20 @@ export function ThemePanelView({
         </div>
 
         <div className="theme-editor" style={{ position: "relative" }}>
-          {showDeleteConfirm && (
-            <div className="delete-confirm-overlay">
-              <div className="delete-confirm-box">
-                <div className="confirm-icon-wrapper">
-                  <AlertTriangle size={24} color="#ef4444" />
-                </div>
-                <h4>确认删除</h4>
-                <p>
-                  确定要删除主题 "{selectedTheme?.name}" 吗？此操作无法撤销。
-                </p>
-                <div className="delete-confirm-actions">
-                  <button
-                    className="btn-secondary"
-                    onClick={onCloseDeleteConfirm}
-                  >
-                    取消
-                  </button>
-                  <button
-                    className="btn-primary"
-                    style={{ background: "#ef4444", boxShadow: "none" }}
-                    onClick={onConfirmDelete}
-                  >
-                    确认删除
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
+          <ThemePanelOverlays
+            selectedThemeName={selectedTheme?.name}
+            showDeleteConfirm={showDeleteConfirm}
+            showConvertConfirm={showConvertConfirm}
+            showUnsavedConfirm={showUnsavedConfirm}
+            canSave={canSave}
+            onCloseDeleteConfirm={onCloseDeleteConfirm}
+            onConfirmDelete={onConfirmDelete}
+            onCloseConvertConfirm={onCloseConvertConfirm}
+            onConfirmConvertToCss={onConfirmConvertToCss}
+            onDismissUnsaved={onDismissUnsaved}
+            onDiscardUnsaved={onDiscardUnsaved}
+            onSaveAndContinueUnsaved={onSaveAndContinueUnsaved}
+          />
 
           <div className="theme-form">
             {isCreating && creationStep === "select-mode" && (
@@ -212,6 +250,7 @@ export function ThemePanelView({
                 <h3>选择创建方式</h3>
                 <div className="mode-cards">
                   <button
+                    type="button"
                     className="mode-card"
                     onClick={() => onSelectCreationMode("visual")}
                   >
@@ -220,11 +259,12 @@ export function ThemePanelView({
                     </span>
                     <span className="mode-title">可视化设计</span>
                     <span className="mode-desc">
-                      通过可视化控件快速定制主题样式
+                      点选调整主题色、标题与组件，也支持补充自定义 CSS
                     </span>
-                    <span className="mode-tag">适合快速上手</span>
+                    <span className="mode-tag">推荐 · 快速上手</span>
                   </button>
                   <button
+                    type="button"
                     className="mode-card"
                     onClick={() => onSelectCreationMode("css")}
                   >
@@ -233,7 +273,7 @@ export function ThemePanelView({
                     </span>
                     <span className="mode-title">手写 CSS</span>
                     <span className="mode-desc">
-                      直接编写 CSS 代码，完全自由控制
+                      代码高亮编辑器 + 微信兼容检查，完全自由控制
                     </span>
                     <span className="mode-tag">适合高级用户</span>
                   </button>
@@ -245,47 +285,128 @@ export function ThemePanelView({
               <>
                 <div className="theme-form-preview">
                   <div className="preview-source-toggle">
-                    <button
-                      className={`toggle-btn ${useCurrentArticle ? "active" : ""}`}
-                      onClick={() => onSetUseCurrentArticle(true)}
-                      title="预览当前正在编辑的文章"
+                    <div className="preview-toggle-group">
+                      <button
+                        type="button"
+                        className={`toggle-btn ${useCurrentArticle ? "active" : ""}`}
+                        onClick={() => onSetUseCurrentArticle(true)}
+                        title="预览当前正在编辑的文章"
+                      >
+                        <FileText size={13} />
+                        当前文章
+                      </button>
+                      <button
+                        type="button"
+                        className={`toggle-btn ${!useCurrentArticle ? "active" : ""}`}
+                        onClick={() => onSetUseCurrentArticle(false)}
+                        title="预览内置示例内容"
+                      >
+                        <Eye size={13} />
+                        示例内容
+                      </button>
+                    </div>
+
+                    <div className="preview-toggle-spacer" />
+
+                    <div
+                      className="preview-toggle-group"
+                      role="group"
+                      aria-label="预览宽度"
                     >
-                      <FileText size={14} />
-                      当前文章
-                    </button>
-                    <button
-                      className={`toggle-btn ${!useCurrentArticle ? "active" : ""}`}
-                      onClick={() => onSetUseCurrentArticle(false)}
-                      title="预览内置示例内容"
+                      <button
+                        type="button"
+                        className={`toggle-btn icon-only ${viewportMode === "mobile" ? "active" : ""}`}
+                        onClick={() => onSetViewportMode("mobile")}
+                        title="手机端宽度预览 (375px)"
+                        aria-label="手机预览"
+                      >
+                        <Smartphone size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        className={`toggle-btn icon-only ${viewportMode === "desktop" ? "active" : ""}`}
+                        onClick={() => onSetViewportMode("desktop")}
+                        title="桌面端宽度预览"
+                        aria-label="桌面预览"
+                      >
+                        <Monitor size={13} />
+                      </button>
+                    </div>
+
+                    <div
+                      className="preview-toggle-group"
+                      role="group"
+                      aria-label="预览明暗"
                     >
-                      <Eye size={14} />
-                      示例内容
-                    </button>
+                      <button
+                        type="button"
+                        className={`toggle-btn icon-only ${colorScheme === "light" ? "active" : ""}`}
+                        onClick={() => onSetColorScheme("light")}
+                        title="浅色模式预览"
+                        aria-label="浅色预览"
+                      >
+                        <Sun size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        className={`toggle-btn icon-only ${colorScheme === "dark" ? "active" : ""}`}
+                        onClick={() => onSetColorScheme("dark")}
+                        title="微信深色模式预览"
+                        aria-label="深色预览"
+                      >
+                        <Moon size={13} />
+                      </button>
+                    </div>
                   </div>
+
+                  {isVisualEditing && (
+                    <div className="preview-inspect-hint">
+                      点击预览中的标题、引用、代码块等元素，可快速定位对应设置
+                    </div>
+                  )}
+
                   <ThemeLivePreview
                     css={previewCss}
                     designerVariables={
                       isVisualEditing ? designerVariables : undefined
                     }
                     useCurrentArticle={useCurrentArticle}
+                    viewportMode={viewportMode}
+                    colorScheme={colorScheme}
+                    onInspectElement={onInspectElement}
                   />
                 </div>
 
                 <div className="theme-form-fields">
-                  <label>主题名称</label>
-                  <input
-                    value={nameInput}
-                    onChange={(e) => onNameInputChange(e.target.value)}
-                    placeholder="输入主题名称..."
-                    disabled={!isCreating && !isCustomTheme}
-                  />
-
-                  {((isCreating && editorMode === "visual") ||
-                    (!isCreating &&
+                  <div className="theme-name-row">
+                    <div className="theme-name-input-wrap">
+                      <label>主题名称</label>
+                      <input
+                        value={nameInput}
+                        onChange={(e) => onNameInputChange(e.target.value)}
+                        placeholder="输入主题名称..."
+                        disabled={!isCreating && !isCustomTheme}
+                      />
+                    </div>
+                    {!isCreating &&
                       isCustomTheme &&
-                      selectedTheme?.editorMode === "visual")) && (
+                      selectedTheme?.editorMode === "visual" && (
+                        <button
+                          type="button"
+                          className="btn-convert-css"
+                          onClick={onOpenConvertConfirm}
+                          title="将此可视化主题转为纯 CSS 主题以自由修改全部规则"
+                        >
+                          <FileCode2 size={13} />
+                          <span>转为纯 CSS</span>
+                        </button>
+                      )}
+                  </div>
+
+                  {isVisualEditing && (
                     <div className="visual-designer-container">
                       <ThemeDesigner
+                        key={isCreating ? "creating" : selectedThemeId}
                         onCSSChange={onVisualCssChange}
                         onVariablesChange={onVariablesChange}
                         initialVariables={
@@ -293,23 +414,20 @@ export function ThemePanelView({
                             ? undefined
                             : selectedTheme?.designerVariables
                         }
+                        inspectTarget={inspectTarget}
                       />
                     </div>
                   )}
 
-                  {((isCreating && editorMode === "css") ||
-                    (!isCreating &&
-                      selectedTheme?.editorMode !== "visual")) && (
-                    <>
+                  {!isVisualEditing && (
+                    <div className="css-editor-field-wrapper">
                       <label>CSS 样式</label>
-                      <textarea
+                      <CssCodeEditor
                         value={cssInput}
-                        onChange={(e) => onCssInputChange(e.target.value)}
-                        placeholder="输入 CSS 样式代码..."
-                        spellCheck={false}
-                        disabled={!isCreating && !isCustomTheme}
+                        onChange={onCssInputChange}
+                        readOnly={!isCreating && !isCustomTheme}
                       />
-                    </>
+                    </div>
                   )}
 
                   {!isCreating && !isCustomTheme && (
@@ -328,10 +446,15 @@ export function ThemePanelView({
           <div className="theme-actions">
             {isCreating ? (
               <>
-                <button className="btn-secondary" onClick={onCancelCreate}>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={onCancelCreate}
+                >
                   取消
                 </button>
                 <button
+                  type="button"
                   className="btn-primary"
                   onClick={onSave}
                   disabled={!canSave}
@@ -341,11 +464,16 @@ export function ThemePanelView({
               </>
             ) : isCustomTheme ? (
               <>
-                <button className="btn-icon-text" onClick={onDuplicate}>
+                <button
+                  type="button"
+                  className="btn-icon-text"
+                  onClick={onDuplicate}
+                >
                   <Copy size={16} /> 复制
                 </button>
                 <div className="theme-export-menu" ref={exportMenuRef}>
                   <button
+                    type="button"
                     className="btn-icon-text"
                     onClick={onToggleExportMenu}
                     aria-haspopup="menu"
@@ -361,7 +489,7 @@ export function ThemePanelView({
                           role="menuitem"
                           onClick={onExportJson}
                         >
-                          <Download size={16} /> JSON（支持可视化编辑）
+                          <Download size={16} /> JSON（保留可视化配置）
                         </button>
                       )}
                       <button
@@ -369,42 +497,56 @@ export function ThemePanelView({
                         role="menuitem"
                         onClick={onExportCss}
                       >
-                        <Download size={16} /> CSS（不支持可视化编辑）
+                        <Download size={16} /> CSS（通用样式，可重新导入）
                       </button>
                     </div>
                   )}
                 </div>
                 <button
+                  type="button"
                   className="btn-icon-text btn-danger"
                   onClick={onDeleteClick}
                 >
                   <Trash2 size={16} /> 删除
                 </button>
                 <div className="flex-spacer"></div>
-                <button className="btn-secondary" onClick={onClose}>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={onClose}
+                >
                   取消
                 </button>
                 <button
+                  type="button"
                   className="btn-primary"
                   onClick={onSave}
                   disabled={!hasChanges}
                 >
                   保存修改
                 </button>
-                <button className="btn-primary" onClick={onApply}>
+                <button type="button" className="btn-primary" onClick={onApply}>
                   应用主题
                 </button>
               </>
             ) : (
               <>
-                <button className="btn-icon-text" onClick={onDuplicate}>
+                <button
+                  type="button"
+                  className="btn-icon-text"
+                  onClick={onDuplicate}
+                >
                   <Copy size={16} /> 复制
                 </button>
                 <div className="flex-spacer"></div>
-                <button className="btn-secondary" onClick={onClose}>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={onClose}
+                >
                   取消
                 </button>
-                <button className="btn-primary" onClick={onApply}>
+                <button type="button" className="btn-primary" onClick={onApply}>
                   应用主题
                 </button>
               </>

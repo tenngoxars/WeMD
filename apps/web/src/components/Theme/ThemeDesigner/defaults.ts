@@ -1,4 +1,4 @@
-// 可视化主题设计器 - 默认值
+// 可视化主题设计器 - 默认值、规范化与分区重置
 import type { DesignerVariables } from "./types";
 import {
   fontFamilyOptions,
@@ -18,6 +18,7 @@ export const defaultVariables: DesignerVariables = {
   primaryColor: primaryColorOptions[0].value,
   lineHeight: lineHeightOptions[2].value,
   pagePadding: 8,
+  pageBackground: "",
   baseLetterSpacing: 0,
 
   // 标题
@@ -142,4 +143,31 @@ export const defaultVariables: DesignerVariables = {
 
   // Mermaid
   mermaidTheme: "base",
+
+  // 自定义覆盖 CSS
+  customCss: "",
 };
+
+/**
+ * 规范化设计器变量，向后兼容旧版缺省字段（不可变返回新对象）
+ */
+export function normalizeDesignerVariables(
+  variables?: Partial<DesignerVariables>,
+): DesignerVariables {
+  return {
+    ...defaultVariables,
+    ...variables,
+    underlineStyle:
+      variables?.underlineStyle || defaultVariables.underlineStyle,
+    underlineColor:
+      variables?.underlineColor || defaultVariables.underlineColor,
+    calloutStyle: variables?.calloutStyle || defaultVariables.calloutStyle,
+    pageBackground:
+      variables?.pageBackground ?? defaultVariables.pageBackground,
+    customCss: variables?.customCss ?? defaultVariables.customCss,
+    h1: { ...defaultVariables.h1, ...variables?.h1 },
+    h2: { ...defaultVariables.h2, ...variables?.h2 },
+    h3: { ...defaultVariables.h3, ...variables?.h3 },
+    h4: { ...defaultVariables.h4, ...variables?.h4 },
+  };
+}
