@@ -58,7 +58,6 @@ export function generateComponents(
 }
 
 #wemd pre.custom {
-  position: relative;
   margin: var(--wemd-paragraph-margin) 0;
   background: var(--wemd-code-background);
   border-radius: 8px;
@@ -150,6 +149,11 @@ ${getCodeThemeCSS(v.codeTheme)}
     `;
   })()}
 }
+#wemd .table-container {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
 #wemd table {
   width: 100%;
   border-collapse: collapse;
@@ -166,15 +170,27 @@ ${getCodeThemeCSS(v.codeTheme)}
   border: 1px solid var(--wemd-table-border-color);
   padding: 8px 12px;
   text-align: left;
+  min-width: 85px;
 }
 
 ${
   v.tableZebra
     ? `
 #wemd tr:nth-child(even) {
-  background: #fcfcfc;
+  background: #f6f8fa;
 }`
     : ""
+}
+
+#wemd figure {
+  margin: var(--wemd-image-margin) 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+#wemd figure a {
+  border-bottom: none;
 }
 
 #wemd img {
@@ -184,5 +200,14 @@ ${
   margin: var(--wemd-image-margin) auto;
   border-radius: var(--wemd-image-border-radius);
   box-shadow: var(--wemd-image-shadow);
+}
+
+#wemd figure img {
+  margin: 0 auto;
+}
+
+#wemd sub,
+#wemd sup {
+  line-height: 0;
 }`;
 }

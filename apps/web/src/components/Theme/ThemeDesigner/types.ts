@@ -25,6 +25,7 @@ export interface DesignerVariables {
   primaryColor: string;
   lineHeight: string;
   pagePadding: number;
+  pageBackground?: string;
   baseLetterSpacing: number;
 
   // 标题
@@ -117,12 +118,50 @@ export interface DesignerVariables {
 
   // Mermaid
   mermaidTheme: "base" | "forest" | "dark" | "neutral" | "default";
+
+  // 混合模式：追加在可视化生成样式之后的自定义覆盖 CSS
+  customCss?: string;
 }
 
 /**
  * 标题级别类型
  */
 export type HeadingLevel = "h1" | "h2" | "h3" | "h4";
+
+/**
+ * 可视化设计器 4 个清爽分区
+ */
+export type DesignerSectionId =
+  | "appearance"
+  | "typography"
+  | "components"
+  | "customCss";
+
+/**
+ * 分区内的模块锚点（供预览点击直接定位滚动或切换子分类）
+ */
+export type ElementsBlockId =
+  | "paragraph"
+  | "inline"
+  | "heading"
+  | "quote"
+  | "code"
+  | "image"
+  | "table"
+  | "list"
+  | "hr"
+  | "other";
+
+/**
+ * 预览点击定位目标
+ */
+export interface DesignerInspectTarget {
+  section: DesignerSectionId;
+  blockId?: ElementsBlockId;
+  headingLevel?: HeadingLevel;
+  /** 递增序号，确保重复点击同一区域仍能触发定位 */
+  token: number;
+}
 
 /**
  * Section Props 基础接口
@@ -133,20 +172,8 @@ export interface SectionProps {
     key: K,
     value: DesignerVariables[K],
   ) => void;
-}
-
-/**
- * 标题 Section Props
- */
-export interface HeadingSectionProps extends SectionProps {
-  activeHeading: HeadingLevel;
-  setActiveHeading: (level: HeadingLevel) => void;
-  updateHeading: (level: HeadingLevel, style: Partial<HeadingStyle>) => void;
-}
-
-/**
- * 全局 Section Props（需要主题色变更处理）
- */
-export interface GlobalSectionProps extends SectionProps {
-  handlePrimaryColorChange: (color: string) => void;
+  patchVariables: (updates: Partial<DesignerVariables>) => void;
+  commitVariables: (
+    updater: (prev: DesignerVariables) => DesignerVariables,
+  ) => void;
 }

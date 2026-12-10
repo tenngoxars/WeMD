@@ -73,8 +73,10 @@ export const headingStylePresets: StylePresetOption[] = [
   { id: "simple", label: "简约" },
   { id: "left-border", label: "左侧竖线" },
   { id: "bottom-border", label: "底部下划线" },
+  { id: "underline-accent", label: "短彩底线" },
   { id: "double-line", label: "双线装饰" },
   { id: "boxed", label: "背景块" },
+  { id: "badge-bar", label: "渐变底条" },
   { id: "bottom-highlight", label: "底部高亮" },
   { id: "pill", label: "高亮胶囊" },
   { id: "bracket", label: "括号装饰" },
@@ -94,6 +96,7 @@ export const quoteStylePresets: StylePresetOption[] = [
   { id: "top-bottom-border", label: "上下双线" },
   { id: "quotation-marks", label: "大引号" },
   { id: "boxed", label: "极简边框" },
+  { id: "card-soft", label: "柔和卡片" },
   { id: "center-accent", label: "中心强调" },
   { id: "corner-frame", label: "直角边框" },
 ];
@@ -129,32 +132,4 @@ export const codeBlockThemeOptions = [
   { id: "solarized-light", label: "Solarized Light" },
   { id: "xcode", label: "Xcode" },
   { id: "atom-one-light", label: "Atom One Light" },
-];
-
-export type StyleCategory =
-  | "global"
-  | "heading"
-  | "paragraph"
-  | "quote"
-  | "list"
-  | "code"
-  | "image"
-  | "table";
-
-export interface CategoryConfig {
-  id: StyleCategory;
-  label: string;
-  icon: string;
-  description: string;
-}
-
-export const styleCategories: CategoryConfig[] = [
-  { id: "global", label: "全局", icon: "🎨", description: "字体、主色调" },
-  { id: "heading", label: "标题", icon: "H", description: "H1-H4 样式" },
-  { id: "paragraph", label: "正文", icon: "¶", description: "段落样式" },
-  { id: "quote", label: "引用", icon: "❝", description: "引用块样式" },
-  { id: "list", label: "列表", icon: "☰", description: "列表样式" },
-  { id: "code", label: "代码", icon: "</>", description: "代码块样式" },
-  { id: "image", label: "图片", icon: "🖼", description: "图片样式" },
-  { id: "table", label: "表格", icon: "田", description: "表格样式" },
 ];

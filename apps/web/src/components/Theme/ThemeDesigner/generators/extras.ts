@@ -62,7 +62,10 @@ ${presets.quoteExtras}
 }
 
 #wemd .footnotes-sep:before {
-  content: "${v.footnoteHeader}";
+  content: "${(v.footnoteHeader || "")
+    .replace(/\\/g, "\\\\")
+    .replace(/"/g, '\\"')
+    .replace(/[\r\n]/g, "")}";
   display: ${v.footnoteHeader ? "block" : "none"};
   ${
     v.footnoteHeaderStyle === "simple"
@@ -277,11 +280,54 @@ ${presets.quoteExtras}
   margin: 0 !important;
 }
 
-#wemd .callout-note { border-left: 4px solid #6366f1; background: #f5f5ff; }
+${
+  v.calloutStyle === "primary"
+    ? `#wemd .callout-note,
+#wemd .callout-tip,
+#wemd .callout-important,
+#wemd .callout-warning,
+#wemd .callout-caution {
+  border-left: 4px solid var(--wemd-primary-color);
+  background: var(--wemd-primary-color-20);
+}
+#wemd .callout-title {
+  color: var(--wemd-primary-color);
+}`
+    : `#wemd .callout-note { border-left: 4px solid #6366f1; background: #f5f5ff; }
 #wemd .callout-tip { border-left: 4px solid #10b981; background: #ecfdf5; }
 #wemd .callout-important { border-left: 4px solid #8b5cf6; background: #f5f3ff; }
 #wemd .callout-warning { border-left: 4px solid #f59e0b; background: #fffbeb; }
-#wemd .callout-caution { border-left: 4px solid #ef4444; background: #fff5f5; }
+#wemd .callout-caution { border-left: 4px solid #ef4444; background: #fff5f5; }`
+}
+
+/* 任务列表 */
+#wemd .task-list-item {
+  list-style: none;
+  margin-left: -1.2em;
+  margin-bottom: 6px;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+#wemd .task-list-item input[type='checkbox'] {
+  margin-top: 5px;
+  pointer-events: none;
+}
+
+/* 数学公式 */
+#wemd .block-equation {
+  display: block;
+  text-align: center;
+  overflow-x: auto;
+  margin: var(--wemd-paragraph-margin) 0;
+  -webkit-overflow-scrolling: touch;
+}
+
+#wemd .block-equation > svg {
+  max-width: 300% !important;
+  -webkit-overflow-scrolling: touch;
+}
 
 /* Mermaid 样式覆盖 */
 #wemd .mermaid .node foreignObject {

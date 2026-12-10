@@ -8,6 +8,7 @@ import {
 import { convertCssToWeChatDarkMode } from "@wemd/core";
 import toast from "react-hot-toast";
 import { generateCSS } from "../components/Theme/ThemeDesigner/generateCSS";
+import { normalizeDesignerVariables } from "../components/Theme/ThemeDesigner/defaults";
 import {
   createWorkspaceThemeSlice,
   type WorkspaceThemeSlice,
@@ -117,7 +118,9 @@ export interface ThemeStore extends WorkspaceThemeSlice {
   ) => CustomTheme;
   updateTheme: (
     id: string,
-    updates: Partial<Pick<CustomTheme, "name" | "css" | "designerVariables">>,
+    updates: Partial<
+      Pick<CustomTheme, "name" | "css" | "designerVariables" | "editorMode">
+    >,
   ) => void;
   deleteTheme: (id: string) => void;
   duplicateTheme: (id: string, newName: string) => CustomTheme;
@@ -127,7 +130,7 @@ export interface ThemeStore extends WorkspaceThemeSlice {
   exportTheme: (id: string) => void;
   /** 导出主题为 CSS 文件（纯样式代码） */
   exportThemeCSS: (id: string) => void;
-  /** 从 JSON 文件导入主题 */
+  /** 从 JSON 或 CSS 文件导入主题 */
   importTheme: (file: File) => Promise<boolean>;
 }
 
@@ -241,7 +244,9 @@ export const useThemeStore = create<ThemeStore>((set, get) => {
 
     updateTheme: (
       id: string,
-      updates: Partial<Pick<CustomTheme, "name" | "css" | "designerVariables">>,
+      updates: Partial<
+        Pick<CustomTheme, "name" | "css" | "designerVariables" | "editorMode">
+      >,
     ) => {
       const state = get();
       const themeIndex = state.customThemes.findIndex((t) => t.id === id);
@@ -270,9 +275,9 @@ export const useThemeStore = create<ThemeStore>((set, get) => {
       clearDarkCssCache();
       set({ customThemes: nextCustomThemes });
 
-      // 如果是当前主题，更新名称
+      // 如果是当前主题，同步更新名称与实时 CSS
       if (state.themeId === id) {
-        set({ themeName: updatedTheme.name });
+        set({ themeName: updatedTheme.name, customCSS: updatedTheme.css });
       }
     },
 
@@ -372,34 +377,90 @@ export const useThemeStore = create<ThemeStore>((set, get) => {
     },
 
     importTheme: async (file: File): Promise<boolean> => {
+      const resolveUniqueName = (rawName: string): string => {
+        const baseName = rawName.trim() || "导入主题";
+        const existingNames = get().customThemes.map((t) => t.name);
+        if (!existingNames.includes(baseName)) return baseName;
+        let suffix = 1;
+        while (existingNames.includes(`${baseName} (${suffix})`)) {
+          suffix++;
+        }
+        return `${baseName} (${suffix})`;
+      };
+
       try {
         const text = await file.text();
-        const data = JSON.parse(text);
+        const trimmed = text.trim();
+        if (!trimmed) return false;
 
-        // 验证必要字段
-        if (
-          typeof data.version !== "number" ||
-          typeof data.name !== "string" ||
-          !data.designerVariables
-        ) {
-          console.error("无效的主题文件格式：缺少必要字段");
+        const lowerName = file.name.toLowerCase();
+        const isExplicitCss =
+          lowerName.endsWith(".css") || file.type === "text/css";
+        const isExplicitJson =
+          !isExplicitCss &&
+          (lowerName.endsWith(".json") ||
+            file.type === "application/json" ||
+            trimmed.startsWith("{") ||
+            trimmed.startsWith("["));
+        const isCssFile =
+          isExplicitCss ||
+          (!isExplicitJson && trimmed.includes("{") && trimmed.includes("}"));
+
+        if (isCssFile) {
+          // 基本 CSS 规则校验：至少包含一对大括号声明块，防止误把乱码文本导入
+          if (!trimmed.includes("{") || !trimmed.includes("}")) {
+            console.error("无效的 CSS 主题文件：未检测到样式规则");
+            return false;
+          }
+          const baseName =
+            file.name.replace(/\.css$/i, "") || "导入的 CSS 主题";
+          get().createTheme(resolveUniqueName(baseName), "css", trimmed);
+          return true;
+        }
+
+        const parsed: unknown = JSON.parse(text);
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+          console.error("无效的主题文件格式：根节点必须为对象");
+          return false;
+        }
+        const data = parsed as {
+          version?: unknown;
+          name?: unknown;
+          editorMode?: unknown;
+          css?: unknown;
+          designerVariables?: unknown;
+        };
+
+        if (typeof data.name !== "string" || !data.name.trim()) {
+          console.error("无效的主题文件格式：缺少主题名称");
           return false;
         }
 
-        // 检查重名并添加后缀
-        const existingNames = get().customThemes.map((t) => t.name);
-        let finalName = data.name;
-        if (existingNames.includes(finalName)) {
-          let suffix = 1;
-          while (existingNames.includes(`${data.name} (${suffix})`)) {
-            suffix++;
-          }
-          finalName = `${data.name} (${suffix})`;
+        if (
+          data.designerVariables &&
+          typeof data.designerVariables === "object" &&
+          !Array.isArray(data.designerVariables)
+        ) {
+          const normalized = normalizeDesignerVariables(
+            data.designerVariables as Partial<DesignerVariables>,
+          );
+          const css = generateCSS(normalized);
+          get().createTheme(
+            resolveUniqueName(data.name),
+            "visual",
+            css,
+            normalized,
+          );
+          return true;
         }
 
-        const css = generateCSS(data.designerVariables);
-        get().createTheme(finalName, "visual", css, data.designerVariables);
-        return true;
+        if (typeof data.css === "string" && data.css.trim()) {
+          get().createTheme(resolveUniqueName(data.name), "css", data.css);
+          return true;
+        }
+
+        console.error("无效的主题文件格式：缺少必要字段");
+        return false;
       } catch (error) {
         console.error("导入主题失败:", error);
         return false;

@@ -1,6 +1,7 @@
 // 自定义主题持久化：工作区文件夹为真源，localStorage 仅作镜像
 import toast from "react-hot-toast";
 import { generateCSS } from "../components/Theme/ThemeDesigner/generateCSS";
+import { normalizeDesignerVariables } from "../components/Theme/ThemeDesigner/defaults";
 import {
   buildWorkspaceThemeFile,
   type WorkspaceThemeBackend,
@@ -48,20 +49,18 @@ const isUsableTheme = (item: unknown): item is CustomTheme => {
  */
 export const normalizeStoredThemes = (themes: CustomTheme[]): CustomTheme[] =>
   themes.filter(isUsableTheme).map((item) => {
-    const variables = item.designerVariables;
-    let css = item.css;
-
-    if (variables) {
-      if (!variables.underlineStyle) variables.underlineStyle = "solid";
-      if (!variables.underlineColor) variables.underlineColor = "currentColor";
-      css = generateCSS(variables);
-    }
+    const normalizedVariables = item.designerVariables
+      ? normalizeDesignerVariables(item.designerVariables)
+      : undefined;
+    const css = normalizedVariables
+      ? generateCSS(normalizedVariables)
+      : item.css;
 
     return {
       ...item,
       css,
-      designerVariables: variables,
-      editorMode: item.editorMode || (variables ? "visual" : "css"),
+      designerVariables: normalizedVariables,
+      editorMode: item.editorMode || (normalizedVariables ? "visual" : "css"),
     };
   });
 

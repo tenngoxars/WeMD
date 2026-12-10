@@ -1,0 +1,450 @@
+/* 渐进披露与紧凑原子控件（Figma / Apple Inspector 风格） */
+
+/* 轻量化渐进折叠区 */
+.ds-disclosure {
+  border-top: 1px solid var(--border-light);
+  padding-top: 8px;
+  margin-top: 2px;
+}
+
+.ds-disclosure-trigger {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 4px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  cursor: pointer;
+  color: var(--text-secondary);
+  transition:
+    background 0.14s,
+    color 0.14s;
+}
+
+.ds-disclosure-trigger:hover {
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+}
+
+.ds-disclosure-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.ds-disclosure-chevron {
+  flex-shrink: 0;
+  color: var(--text-tertiary);
+  transition:
+    transform 0.16s ease,
+    color 0.14s ease;
+}
+
+.ds-disclosure.open .ds-disclosure-chevron {
+  transform: rotate(90deg);
+  color: var(--accent-primary);
+}
+
+.ds-disclosure-title {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.ds-disclosure.open .ds-disclosure-title {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.ds-disclosure-summary {
+  font-size: 11.5px;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ds-disclosure-body {
+  padding: 10px 2px 4px;
+}
+
+/* 折叠区内部双列紧凑栅格 */
+.ds-sub-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ds-field-compact {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ds-prop-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 12px;
+}
+
+.ds-prop-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.ds-prop-label {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-tertiary);
+  line-height: 1.3;
+}
+
+/* 整行可点击的开关行 */
+.ds-switch-row {
+  cursor: pointer;
+  padding: 5px 4px;
+  border-radius: 7px;
+  user-select: none;
+  transition: background 0.14s ease;
+}
+
+.ds-switch-row:hover:not(.disabled) {
+  background: var(--bg-secondary);
+}
+
+.ds-switch-row.disabled {
+  cursor: not-allowed;
+}
+
+/* 紧凑数值步进器（− 16px +，支持长按与左右拖拽） */
+.ds-stepper {
+  display: flex;
+  align-items: center;
+  height: 30px;
+  padding: 0 2px;
+  border: 1px solid var(--border-light);
+  border-radius: 7px;
+  background: var(--bg-primary);
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+
+.ds-stepper:focus-within,
+.ds-stepper.scrubbing {
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 2px
+    color-mix(in srgb, var(--accent-primary) 16%, transparent);
+}
+
+.ds-stepper.disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.ds-stepper-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    background 0.12s,
+    color 0.12s,
+    transform 0.1s;
+}
+
+.ds-stepper-btn:hover:not(:disabled) {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+}
+
+.ds-stepper-btn:active:not(:disabled) {
+  transform: scale(0.9);
+}
+
+.ds-stepper-btn:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+.ds-stepper-input-wrap {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  cursor: ew-resize;
+}
+
+.ds-stepper-input {
+  max-width: 100%;
+  min-width: 2ch;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 12.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  padding: 0;
+  outline: none;
+  cursor: inherit;
+}
+
+.ds-stepper-input:focus {
+  cursor: text;
+}
+
+.ds-stepper-unit {
+  font-size: 11px;
+  color: var(--text-tertiary);
+  flex-shrink: 0;
+  user-select: none;
+}
+
+/* 紧凑色块按钮 */
+.ds-color-chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 30px;
+  padding: 0 9px;
+  border: 1px solid var(--border-light);
+  border-radius: 7px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    background 0.15s;
+}
+
+.ds-color-chip:hover:not(:disabled) {
+  border-color: var(--accent-primary);
+  background: var(--bg-secondary);
+}
+
+.ds-color-chip:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.ds-color-chip:focus-visible,
+.ds-disclosure-trigger:focus-visible,
+.ds-stepper-btn:focus-visible,
+.ds-mini-swatch:focus-visible,
+.ds-popover-icon-btn:focus-visible,
+.ds-popover-reset:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 1px;
+}
+
+.ds-color-chip.disabled,
+.ds-color-chip:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ds-color-chip-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1px solid rgba(15, 23, 42, 0.16);
+  flex-shrink: 0;
+}
+
+.ds-color-chip-text {
+  font-size: 12px;
+  font-family: var(--font-mono);
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 紧凑色块弹出面板 */
+.ds-compact-popover {
+  position: fixed;
+  width: 224px;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  border: 1px solid var(--border-light);
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.22);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  z-index: 2101;
+}
+
+.ds-compact-popover.placement-above {
+  transform: translate(-50%, -100%);
+}
+
+.ds-compact-popover.placement-below {
+  transform: translateX(-50%);
+}
+
+.ds-popover-swatches {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 6px;
+}
+
+.ds-mini-swatch {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(15, 23, 42, 0.16);
+  cursor: pointer;
+  transition:
+    transform 0.12s ease,
+    box-shadow 0.12s ease;
+}
+
+.ds-mini-swatch:hover {
+  transform: scale(1.12);
+}
+
+.ds-mini-swatch.active {
+  box-shadow:
+    0 0 0 2px var(--bg-primary),
+    0 0 0 3.5px var(--accent-primary);
+}
+
+.ds-compact-popover .hsl-sliders {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.ds-compact-popover .slider-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+
+.ds-compact-popover .slider-row span {
+  width: 24px;
+  flex-shrink: 0;
+}
+
+.ds-compact-popover .slider-row input[type="range"] {
+  flex: 1;
+  height: 10px;
+  border-radius: 99px;
+  -webkit-appearance: none;
+  appearance: none;
+  cursor: pointer;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  margin: 0;
+}
+
+.ds-compact-popover .hue-slider {
+  background: linear-gradient(
+    to right,
+    #ff0000 0%,
+    #ffff00 17%,
+    #00ff00 33%,
+    #00ffff 50%,
+    #0000ff 67%,
+    #ff00ff 83%,
+    #ff0000 100%
+  );
+}
+
+.ds-compact-popover .slider-row input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+  border: 2px solid #fff;
+}
+
+.ds-compact-popover .color-hex-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ds-compact-popover .color-hex-row input[type="text"] {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--border-light);
+  border-radius: 6px;
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font-size: 12px;
+  font-family: var(--font-mono);
+  outline: none;
+}
+
+.ds-compact-popover .color-hex-row input[type="text"]:focus {
+  border-color: var(--accent-primary);
+}
+
+.ds-popover-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--border-light);
+  border-radius: 6px;
+  background: var(--bg-primary);
+  color: var(--text-secondary);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    border-color 0.14s,
+    color 0.14s,
+    background 0.14s;
+}
+
+.ds-popover-icon-btn:hover {
+  border-color: var(--accent-primary);
+  color: var(--accent-primary);
+  background: var(--bg-secondary);
+}
+
+.ds-popover-reset {
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--border-light);
+  border-radius: 6px;
+  background: var(--bg-primary);
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.ds-popover-reset:hover {
+  border-color: var(--accent-primary);
+  color: var(--accent-primary);
+}

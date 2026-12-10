@@ -54,11 +54,18 @@ export function generateVariables(
   const primaryColor50 = toAlphaColor(v.primaryColor, 0.5);
   const underlineStyle = v.underlineStyle || "solid";
   const underlineColor = v.underlineColor || "currentColor";
+  const pageBackground = v.pageBackground?.trim() || "";
+  const pageBackgroundLines = pageBackground
+    ? `  --wemd-page-background: ${pageBackground};\n`
+    : "";
+  const pageBackgroundRule = pageBackground
+    ? `\n  background-color: var(--wemd-page-background);`
+    : "";
   return `#wemd {
   /* CSS 变量 - 可在 CSS 编辑模式下覆盖 */
   /* 全局 */
   --wemd-page-padding: ${v.pagePadding ?? 8}px;
-  --wemd-font-size: ${v.fontSize};
+${pageBackgroundLines}  --wemd-font-size: ${v.fontSize};
   --wemd-line-height: ${v.lineHeight};
   --wemd-paragraph-margin: ${v.paragraphMargin}px;
   --wemd-paragraph-padding: ${v.paragraphPadding ?? 0}px;
@@ -137,7 +144,7 @@ export function generateVariables(
   --wemd-list-marker-color-l2: ${v.listMarkerColorL2};
 
   font-family: ${safeFontFamily};
-  padding: 0 var(--wemd-page-padding);
+  padding: 0 var(--wemd-page-padding);${pageBackgroundRule}
   color: var(--wemd-text-color);
   overflow-wrap: break-word;
 }`;
