@@ -68,6 +68,67 @@
     color-mix(in srgb, var(--accent-primary) 16%, transparent);
 }
 
+.editor-local-image-upload-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--accent-primary) 9%, transparent);
+  color: var(--accent-primary);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 150ms ease,
+    transform 120ms ease,
+    opacity 150ms ease;
+}
+
+.editor-local-image-upload-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent-primary) 16%, transparent);
+}
+
+.editor-local-image-upload-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.editor-local-image-upload-btn:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+
+.editor-local-image-upload-btn:disabled {
+  opacity: 0.78;
+  cursor: default;
+}
+
+[data-ui-theme="dark"] .editor-local-image-upload-btn {
+  background: color-mix(in srgb, var(--accent-primary) 13%, transparent);
+}
+
+[data-ui-theme="dark"] .editor-local-image-upload-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent-primary) 22%, transparent);
+}
+
+.editor-local-image-upload-spinner {
+  animation: editor-local-image-spin 0.9s linear infinite;
+}
+
+@keyframes editor-local-image-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 .editor-container {
   flex: 1;
   overflow: hidden;

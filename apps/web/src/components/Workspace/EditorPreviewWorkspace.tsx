@@ -19,6 +19,7 @@ interface EditorPreviewWorkspaceProps {
   loading: boolean;
   mobileView?: "editor" | "preview";
   onPreviewMinimumWidthChange?: (width: number) => void;
+  onSaveFile?: (showToast?: boolean) => Promise<void>;
 }
 
 const Loading = () => (
@@ -32,6 +33,7 @@ export function EditorPreviewWorkspace({
   loading,
   mobileView,
   onPreviewMinimumWidthChange,
+  onSaveFile,
 }: EditorPreviewWorkspaceProps) {
   const { registerEditor, registerPreview } = useEditorPreviewScrollSync();
   const isMobileLayout = mobileView !== undefined;
@@ -119,7 +121,10 @@ export function EditorPreviewWorkspace({
         {loading ? (
           <Loading />
         ) : (
-          <MarkdownEditor onScrollSyncReady={registerEditor} />
+          <MarkdownEditor
+            onScrollSyncReady={registerEditor}
+            onSaveFile={onSaveFile}
+          />
         )}
       </div>
       {!isMobileLayout && (

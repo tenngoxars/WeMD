@@ -262,10 +262,7 @@ function App() {
 
       <>
         <AppToaster />
-        <Header
-          onExportLongImage={() => setShowExportImage(true)}
-          onSaveFile={saveFile}
-        />
+        <Header onExportLongImage={() => setShowExportImage(true)} />
         <main
           className={mainClass}
           style={mainStyle}
@@ -313,6 +310,7 @@ function App() {
             }
             mobileView={isMobile ? activeView : undefined}
             onPreviewMinimumWidthChange={setDesktopPreviewMinWidth}
+            onSaveFile={saveFile}
           />
 
           {/* 移动端底部工具栏 */}
