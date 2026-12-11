@@ -8,6 +8,8 @@ contextBridge.exposeInMainWorld('wemdDesktop', {
         setWorkspace: (dir: string) => ipcRenderer.invoke('workspace:set', dir),
         listFiles: (dir?: string) => ipcRenderer.invoke('file:list', dir),
         readFile: (filePath: string) => ipcRenderer.invoke('file:read', filePath),
+        readImage: (filePath: string) => ipcRenderer.invoke('file:read-image', filePath),
+        resolveImageUrl: (filePath: string) => `wemd-file://local/${encodeURIComponent(filePath)}`,
         createFile: (payload: { filename?: string; content?: string }) => ipcRenderer.invoke('file:create', payload),
         saveFile: (payload: { filePath: string; content: string }) => ipcRenderer.invoke('file:save', payload),
         renameFile: (payload: { oldPath: string; newName: string }) => ipcRenderer.invoke('file:rename', payload),

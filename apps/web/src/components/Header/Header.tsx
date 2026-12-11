@@ -27,6 +27,7 @@ import {
   Send,
   Code,
   ImageIcon,
+  ImageUp,
   ImageDown,
   Sun,
   Moon,
@@ -35,15 +36,17 @@ import {
 } from "lucide-react";
 import { useUITheme } from "../../hooks/useUITheme";
 import { useWindowControls } from "../../hooks/useWindowControls";
+import { useLocalImageUpload } from "../../hooks/useLocalImageUpload";
 import { resolveAppAssetPath } from "../../utils/assetPath";
 import { Modal, FloatingToolbarButton, WindowControls } from "../common";
 import { AI_SETTINGS_OPEN_EVENT } from "../../services/ai/aiConfig";
 
 interface HeaderProps {
   onExportLongImage: () => void;
+  onSaveFile?: (showToast?: boolean) => Promise<void>;
 }
 
-export function Header({ onExportLongImage }: HeaderProps) {
+export function Header({ onExportLongImage, onSaveFile }: HeaderProps) {
   const { copyToWechat, copyAsHtml, downloadHtml } = useEditorStore();
   const [showThemePanel, setShowThemePanel] = useState(false);
   const [showStorageModal, setShowStorageModal] = useState(false);
@@ -58,6 +61,15 @@ export function Header({ onExportLongImage }: HeaderProps) {
   const uiTheme = useUITheme((state) => state.theme);
   const setTheme = useUITheme((state) => state.setTheme);
   const { isDesktop, isWindows, platform } = useWindowControls();
+  const {
+    isDesktopEnv,
+    canUploadLocalImages,
+    uploadingLocalImages,
+    uploadLocalImages,
+  } = useLocalImageUpload({ saveFile: onSaveFile });
+  const localImageUploadTitle = canUploadLocalImages
+    ? "一键上传文档中的本地图片到图床，并替换为在线链接"
+    : "打开一个本地 Markdown 文件后，可批量上传其中的本地图片";
   const logoSrc = resolveAppAssetPath(
     uiTheme === "dark" ? "favicon-light.svg" : "favicon-dark.svg",
   );
@@ -127,6 +139,13 @@ export function Header({ onExportLongImage }: HeaderProps) {
             label="图床设置"
             onClick={() => setShowImageHostModal(true)}
           />
+          {canUploadLocalImages && (
+            <FloatingToolbarButton
+              icon={<ImageUp size={18} strokeWidth={2} />}
+              label={uploadingLocalImages ? "上传中..." : "批量上传图片"}
+              onClick={uploadLocalImages}
+            />
+          )}
           <FloatingToolbarButton
             icon={<Palette size={18} strokeWidth={2} />}
             label="主题管理"
@@ -190,6 +209,16 @@ export function Header({ onExportLongImage }: HeaderProps) {
             >
               图床设置
             </button>
+            {isDesktopEnv && (
+              <button
+                className="header-nav-button"
+                onClick={uploadLocalImages}
+                disabled={!canUploadLocalImages || uploadingLocalImages}
+                title={localImageUploadTitle}
+              >
+                {uploadingLocalImages ? "上传中..." : "批量上传图片"}
+              </button>
+            )}
             <button
               className="header-nav-button"
               onClick={() => setShowThemePanel(true)}

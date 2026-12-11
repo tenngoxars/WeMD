@@ -10,6 +10,8 @@ import { Header } from "../../components/Header/Header";
 import { useWindowControls } from "../../hooks/useWindowControls";
 import { useUITheme } from "../../hooks/useUITheme";
 import { useEditorStore } from "../../store/editorStore";
+import { useFileStore } from "../../store/fileStore";
+import type { DesktopBridge } from "../../types/desktop";
 
 // Mock hooks
 vi.mock("../../hooks/useWindowControls");
@@ -318,5 +320,47 @@ describe("Header", () => {
         "true",
       );
     });
+  });
+
+  it("shows batch upload button only on desktop and enables it when a local file is open", () => {
+    useFileStore.setState({ currentFile: null });
+    const webRender = render(
+      <Header onExportLongImage={mockExportLongImage} />,
+    );
+    expect(
+      screen.queryByRole("button", { name: "批量上传图片" }),
+    ).not.toBeInTheDocument();
+    webRender.unmount();
+
+    window.wemdDesktop = {
+      platform: "win32",
+      fs: {},
+    } as unknown as DesktopBridge;
+    try {
+      const desktopNoFile = render(
+        <Header onExportLongImage={mockExportLongImage} />,
+      );
+      expect(
+        screen.getByRole("button", { name: "批量上传图片" }),
+      ).toBeDisabled();
+      desktopNoFile.unmount();
+
+      useFileStore.setState({
+        currentFile: {
+          name: "post.md",
+          path: "C:/ws/post.md",
+          createdAt: new Date(),
+          updatedAt: new Date(),
+          size: 12,
+        },
+      });
+      render(<Header onExportLongImage={mockExportLongImage} />);
+      expect(
+        screen.getByRole("button", { name: "批量上传图片" }),
+      ).not.toBeDisabled();
+    } finally {
+      delete window.wemdDesktop;
+      useFileStore.setState({ currentFile: null });
+    }
   });
 });
