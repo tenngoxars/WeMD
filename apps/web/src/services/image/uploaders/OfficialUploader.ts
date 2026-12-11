@@ -1,4 +1,5 @@
 import type { ImageUploader } from "../ImageUploader";
+import { ImageHostRequestError } from "../ImageUploader";
 import { getDesktop } from "../../../lib/platformAdapter";
 
 interface OfficialConfig {
@@ -34,16 +35,24 @@ export class OfficialUploader implements ImageUploader {
       body: formData,
     });
 
-    const data = await response.json();
+    // 限流等错误响应不一定是 JSON，解析失败时退回状态文案
+    const data = await response
+      .json()
+      .catch(() => ({}) as Record<string, unknown>);
 
     if (!response.ok) {
-      throw new Error(data.error || `上传失败: ${response.statusText}`);
+      throw new ImageHostRequestError(
+        (data as { error?: string }).error ||
+          `上传失败: ${response.statusText}`,
+        response.status,
+      );
     }
 
-    if (!data.url) {
+    const url = (data as { url?: string }).url;
+    if (!url) {
       throw new Error("服务器未返回图片地址");
     }
 
-    return data.url;
+    return url;
   }
 }

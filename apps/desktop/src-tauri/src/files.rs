@@ -18,7 +18,7 @@ pub struct Workspace {
 }
 
 impl Workspace {
-    fn get(&self) -> Option<PathBuf> {
+    pub(crate) fn get(&self) -> Option<PathBuf> {
         self.dir.lock().unwrap().clone()
     }
 

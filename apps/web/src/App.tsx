@@ -262,7 +262,10 @@ function App() {
 
       <>
         <AppToaster />
-        <Header onExportLongImage={() => setShowExportImage(true)} />
+        <Header
+          onExportLongImage={() => setShowExportImage(true)}
+          onSaveFile={saveFile}
+        />
         <main
           className={mainClass}
           style={mainStyle}
