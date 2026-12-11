@@ -67,10 +67,23 @@ const makeResult = (
 
 describe("useLocalImageUpload", () => {
   const desktopSaveFile = vi.fn();
+  const storageMap = new Map<string, string>();
 
   beforeEach(() => {
     vi.clearAllMocks();
-    localStorage.clear();
+    storageMap.clear();
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => storageMap.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        storageMap.set(key, String(value));
+      },
+      removeItem: (key: string) => {
+        storageMap.delete(key);
+      },
+      clear: () => {
+        storageMap.clear();
+      },
+    });
     window.wemdDesktop = {
       platform: "win32",
       fs: {
@@ -89,6 +102,7 @@ describe("useLocalImageUpload", () => {
 
   afterEach(() => {
     delete window.wemdDesktop;
+    vi.unstubAllGlobals();
   });
 
   it("桌面端打开文件时启用批量上传，浏览器环境下禁用", () => {
@@ -279,5 +293,137 @@ describe("useLocalImageUpload", () => {
 
     expect(useEditorStore.getState().markdown).toBe("# 另一篇");
     expect(saveFile).not.toHaveBeenCalled();
+  });
+
+  it("按当前正文实时统计去重后的本地图片数量并忽略代码块与粘贴占位符", () => {
+    useEditorStore.setState({
+      markdown: [
+        "![a](./a.png)",
+        "![a2](a.png)",
+        "![b](./sub/b.jpg)",
+        "![上传中... paste.png](wemd-upload-1730000000-xyz)",
+        "```md",
+        "![code](./c.png)",
+        "```",
+        "![remote](https://cdn.example.com/d.png)",
+      ].join("\n"),
+    });
+
+    const { result, rerender } = renderHook(() => useLocalImageUpload());
+    expect(result.current.localImageCount).toBe(2);
+
+    act(() => {
+      useEditorStore.setState({
+        markdown: "![remote](https://cdn.example.com/d.png)",
+      });
+    });
+    rerender();
+    expect(result.current.localImageCount).toBe(0);
+  });
+
+  it("非桌面端或未打开本地文件时 localImageCount 为 0", () => {
+    useEditorStore.setState({ markdown: "![a](./a.png)" });
+    useFileStore.setState({ currentFile: null });
+
+    const { result, unmount } = renderHook(() => useLocalImageUpload());
+    expect(result.current.localImageCount).toBe(0);
+    unmount();
+
+    delete window.wemdDesktop;
+    useFileStore.setState({ currentFile: makeFile() });
+    const webHook = renderHook(() => useLocalImageUpload());
+    expect(webHook.result.current.localImageCount).toBe(0);
+  });
+
+  it("上传过程中暴露 uploadProgress，结束后重置为 null", async () => {
+    let resolveUpload!: (value: ReturnType<typeof makeResult>) => void;
+    vi.mocked(uploadLocalImagesInMarkdown).mockImplementation(
+      (_markdown, _baseDir, deps) => {
+        deps?.onProgress?.(1, 3);
+        return new Promise((resolve) => {
+          resolveUpload = resolve;
+        });
+      },
+    );
+
+    const { result } = renderHook(() =>
+      useLocalImageUpload({ saveFile: vi.fn() }),
+    );
+    let promise!: Promise<void>;
+    act(() => {
+      promise = result.current.uploadLocalImages();
+    });
+    expect(result.current.uploadingLocalImages).toBe(true);
+    expect(result.current.uploadProgress).toEqual({ done: 1, total: 3 });
+
+    await act(async () => {
+      resolveUpload(makeResult());
+      await promise;
+    });
+    expect(result.current.uploadingLocalImages).toBe(false);
+    expect(result.current.uploadProgress).toBeNull();
+  });
+
+  it("上传期间 hook 重新挂载仍保留上传态且不并发重入", async () => {
+    let resolveUpload!: (value: ReturnType<typeof makeResult>) => void;
+    vi.mocked(uploadLocalImagesInMarkdown).mockImplementation(
+      (_markdown, _baseDir, deps) => {
+        deps?.onProgress?.(2, 5);
+        return new Promise((resolve) => {
+          resolveUpload = resolve;
+        });
+      },
+    );
+
+    const first = renderHook(() => useLocalImageUpload({ saveFile: vi.fn() }));
+    let promise!: Promise<void>;
+    act(() => {
+      promise = first.result.current.uploadLocalImages();
+    });
+    first.unmount();
+
+    const remounted = renderHook(() =>
+      useLocalImageUpload({ saveFile: vi.fn() }),
+    );
+    expect(remounted.result.current.uploadingLocalImages).toBe(true);
+    expect(remounted.result.current.uploadProgress).toEqual({
+      done: 2,
+      total: 5,
+    });
+
+    await act(async () => {
+      await remounted.result.current.uploadLocalImages();
+    });
+    expect(uploadLocalImagesInMarkdown).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      resolveUpload(makeResult());
+      await promise;
+    });
+    expect(remounted.result.current.uploadingLocalImages).toBe(false);
+    expect(remounted.result.current.uploadProgress).toBeNull();
+  });
+
+  it("自有图床限流时提示文案不误标为官方图床", async () => {
+    localStorage.setItem("imageHostConfig", JSON.stringify({ type: "s3" }));
+    vi.mocked(uploadLocalImagesInMarkdown).mockResolvedValue(
+      makeResult({
+        uploaded: 1,
+        failed: [{ src: "b.png", reason: "429" }],
+        rateLimited: true,
+        skipped: 2,
+      }),
+    );
+
+    const { result } = renderHook(() =>
+      useLocalImageUpload({ saveFile: vi.fn() }),
+    );
+    await act(async () => {
+      await result.current.uploadLocalImages();
+    });
+
+    expect(toast.error).toHaveBeenCalledWith(
+      "图床提示请求过于频繁，已上传 1 张，剩余 3 张未上传，请稍后再试",
+    );
   });
 });

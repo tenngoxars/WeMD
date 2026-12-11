@@ -18,6 +18,7 @@ describe("isLocalImageSrc", () => {
     expect(isLocalImageSrc("blob:https://a.com/id")).toBe(false);
     expect(isLocalImageSrc("wemd-file://local/xxx")).toBe(false);
     expect(isLocalImageSrc("wemd-file://localhost/xxx")).toBe(false);
+    expect(isLocalImageSrc("wemd-upload-1730000000-abc123")).toBe(false);
     expect(isLocalImageSrc("#anchor")).toBe(false);
     expect(isLocalImageSrc("//cdn.com/x.png")).toBe(false);
   });

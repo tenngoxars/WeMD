@@ -6,6 +6,8 @@ const NON_LOCAL_PREFIXES = [
   "data:",
   "blob:",
   "wemd-file:",
+  // 粘贴剪贴板图片时 MarkdownEditor 写入的临时上传占位符
+  "wemd-upload-",
   "#",
 ];
 

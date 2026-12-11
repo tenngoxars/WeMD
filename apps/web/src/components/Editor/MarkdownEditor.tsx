@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { ImageUp, Loader2 } from "lucide-react";
 import { EditorView, minimalSetup } from "codemirror";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { languages } from "@codemirror/language-data";
@@ -14,6 +15,7 @@ import { markdownBlockDecorations } from "./editorMarkdownDecorations";
 import { mathExtension } from "./markdownMath";
 import { underlineExtension } from "./markdownUnderline";
 import { useUITheme } from "../../hooks/useUITheme";
+import { useLocalImageUpload } from "../../hooks/useLocalImageUpload";
 import { useEditorStore } from "../../store/editorStore";
 import { AiRewriteLauncher } from "./AiRewrite/AiRewriteLauncher";
 import { useAiRewrite } from "./AiRewrite/useAiRewrite";
@@ -45,6 +47,7 @@ import {
 
 interface MarkdownEditorProps {
   onScrollSyncReady?: (adapter: ScrollSyncAdapter | null) => void;
+  onSaveFile?: (showToast?: boolean) => Promise<void>;
 }
 
 const clamp = (value: number, min: number, max: number): number =>
@@ -55,10 +58,20 @@ const clamp = (value: number, min: number, max: number): number =>
 const isWebKitGtk =
   typeof navigator !== "undefined" && detectWebKitGtk(navigator.userAgent);
 
-export function MarkdownEditor({ onScrollSyncReady }: MarkdownEditorProps) {
+export function MarkdownEditor({
+  onScrollSyncReady,
+  onSaveFile,
+}: MarkdownEditorProps) {
   const editorRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const { markdown: content, setMarkdown } = useEditorStore();
+  const {
+    canUploadLocalImages,
+    localImageCount,
+    uploadingLocalImages,
+    uploadProgress,
+    uploadLocalImages,
+  } = useLocalImageUpload({ saveFile: onSaveFile });
   const aiRewrite = useAiRewrite(viewRef);
   const fixAnchorsRef = useRef(
     new Map<string, { range: TextRange; applied: string; original: string }>(),
@@ -405,10 +418,38 @@ export function MarkdownEditor({ onScrollSyncReady }: MarkdownEditorProps) {
     view.focus();
   };
 
+  const showLocalImageUploadButton =
+    canUploadLocalImages && (localImageCount > 0 || uploadingLocalImages);
+  const localImageUploadLabel = uploadingLocalImages
+    ? uploadProgress
+      ? `上传中 (${uploadProgress.done}/${uploadProgress.total})`
+      : "上传中..."
+    : `上传本地图片 (${localImageCount})`;
+
   return (
     <div className="markdown-editor">
       <div className="editor-header">
         <span className="editor-title">Markdown 编辑器</span>
+        {showLocalImageUploadButton && (
+          <button
+            type="button"
+            className="editor-local-image-upload-btn"
+            onClick={uploadLocalImages}
+            disabled={uploadingLocalImages}
+            title="一键上传正文中的本地图片到图床，并替换为在线链接"
+          >
+            {uploadingLocalImages ? (
+              <Loader2
+                size={13}
+                className="editor-local-image-upload-spinner"
+                aria-hidden="true"
+              />
+            ) : (
+              <ImageUp size={13} strokeWidth={2} aria-hidden="true" />
+            )}
+            <span>{localImageUploadLabel}</span>
+          </button>
+        )}
       </div>
       <Toolbar onInsert={handleInsert} />
       {showSearch && viewRef.current && (
