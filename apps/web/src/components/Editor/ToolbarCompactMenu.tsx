@@ -4,15 +4,18 @@ import {
   ListEnd,
   Loader2,
   MoreHorizontal,
+  SlidersHorizontal,
   WrapText,
 } from "lucide-react";
 
 import {
   blockTools,
   headingOptions,
+  imageLayoutTemplates,
   listOptions,
   mermaidMoreTemplates,
   mermaidPrimaryTemplates,
+  svgMotionTemplates,
   textFormatTools,
 } from "./toolbarConfigs";
 import { SyntaxHelpPopover } from "./SyntaxHelpPopover";
@@ -25,6 +28,7 @@ interface ToolbarCompactMenuProps {
   uploading: boolean;
   onUpload: () => void;
   onMermaidInsert: (code: string) => void;
+  onOpenMotionModal: () => void;
   linkToFootnote: boolean;
   tableWrap: boolean;
   onToggleLinkToFootnote: () => void;
@@ -36,6 +40,7 @@ export function ToolbarCompactMenu({
   uploading,
   onUpload,
   onMermaidInsert,
+  onOpenMotionModal,
   linkToFootnote,
   tableWrap,
   onToggleLinkToFootnote,
@@ -136,6 +141,44 @@ export function ToolbarCompactMenu({
             {uploading ? <Loader2 size={14} /> : <Image size={14} />}
             <span>上传图片</span>
           </button>
+          {imageLayoutTemplates.map((template) => (
+            <button
+              key={template.label}
+              type="button"
+              className="md-toolbar-dropdown-item"
+              onClick={() =>
+                insert(template.prefix, template.suffix, template.placeholder)
+              }
+            >
+              <template.icon size={14} />
+              <span>{template.label}</span>
+            </button>
+          ))}
+          <div className="toolbar-compact-divider" />
+          <button
+            type="button"
+            className="md-toolbar-dropdown-item"
+            onClick={() => {
+              onOpenMotionModal();
+              close();
+            }}
+          >
+            <SlidersHorizontal size={14} />
+            <span>互动动效配置…</span>
+          </button>
+          {svgMotionTemplates.map((template) => (
+            <button
+              key={template.label}
+              type="button"
+              className="md-toolbar-dropdown-item"
+              onClick={() =>
+                insert(template.prefix, template.suffix, template.placeholder)
+              }
+            >
+              <template.icon size={14} />
+              <span>{template.label}</span>
+            </button>
+          ))}
           <div className="toolbar-compact-divider" />
           <button
             type="button"

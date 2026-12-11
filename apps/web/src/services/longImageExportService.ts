@@ -9,6 +9,8 @@ import toast from "react-hot-toast";
 import { renderWechatContainer } from "./wechatCopyService";
 import { getExportFontEmbedCss } from "./exportFonts";
 import { applyLightRootVars } from "./inlineStyleVarResolver";
+import { applyJustifiedImageRows } from "./imageLayoutJustify";
+import { expandSvgMotionsForLongImage } from "./svgMotionExport";
 
 const DEFAULT_WIDTH = 375;
 const PREFERRED_PIXEL_RATIO = 2;
@@ -301,6 +303,7 @@ const prepareExportContainer = async (
     fontFamily: options.fontFamily,
     fontFallback: options.fontFallback,
     fontSize: options.fontSize,
+    preserveMotionMeta: true,
   });
   const container = rendered.container;
 
@@ -323,16 +326,26 @@ const prepareExportContainer = async (
         item.style.display = "block";
         item.style.width = "100%";
         item.style.marginRight = "0";
+        item.style.marginBottom = "10px";
       });
+    container.querySelectorAll<HTMLElement>(".imageflow-img").forEach((img) => {
+      img.style.width = "100%";
+      img.style.height = "auto";
+      img.style.maxWidth = "100%";
+      img.style.maxHeight = "none";
+      img.style.objectFit = "";
+    });
     container
       .querySelectorAll(".imageflow-caption")
       .forEach((caption) => caption.remove());
+    expandSvgMotionsForLongImage(container);
 
     await Promise.all(
       Array.from(container.querySelectorAll("img")).map((img) =>
         img.complete ? undefined : img.decode().catch(() => undefined),
       ),
     );
+    applyJustifiedImageRows(container);
     const slots = takeOutImages(container);
     // 仍可滚动的区域只截可见部分，隐藏滚动条避免被画进图里
     container.querySelectorAll<HTMLElement>("*").forEach((el) => {

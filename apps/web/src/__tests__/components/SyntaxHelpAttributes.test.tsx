@@ -12,5 +12,7 @@ describe("Markdown 属性语法帮助", () => {
     expect(screen.getByText("块级属性")).toBeInTheDocument();
     expect(screen.getByText("**文字**{.class}")).toBeInTheDocument();
     expect(screen.getByText("行内/图片属性")).toBeInTheDocument();
+    expect(screen.getByText("::: image-slider")).toBeInTheDocument();
+    expect(screen.getByText("横滑图组")).toBeInTheDocument();
   });
 });

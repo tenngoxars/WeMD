@@ -97,7 +97,12 @@ describe("wechatCopyNormalizer", () => {
     expect(root.tagName).toBe("SECTION");
     expect(root.id).toBe("");
     expect(root.hasAttribute("data-tool")).toBe(false);
-    expect(Array.from(root.children)).toEqual(originalChildren);
+    expect(root.childElementCount).toBe(originalChildren.length);
+    expect(root.children[0]).toBe(originalChildren[0]);
+    expect(root.children[1]).toBe(originalChildren[1]);
+    expect(root.children[2]?.tagName).toBe("SECTION");
+    expect(root.children[2]?.textContent).toBe("引用");
+    expect(root.querySelector("blockquote")).toBeNull();
     expect(root.style.paddingTop).toBe("18px");
     expect(root.style.paddingRight).toBe("16px");
     expect(root.style.paddingBottom).toBe("20px");
@@ -196,16 +201,19 @@ describe("wechatCopyNormalizer", () => {
   it("keeps blockquote inner padding and relocates root horizontal padding via margin", () => {
     const container = document.createElement("div");
     container.innerHTML =
-      '<section id="wemd" style="padding: 0px 16px;"><blockquote style="padding: 12px 10px;"><p>A</p></blockquote></section>';
+      '<section id="wemd" style="padding: 0px 16px;"><blockquote class="multiquote-1" style="padding: 12px 10px;"><p>A</p></blockquote></section>';
 
     normalizeCopyContainer(container);
 
-    const blockquote = container.querySelector("blockquote") as HTMLElement;
-    expect(blockquote).toBeTruthy();
-    expect(blockquote.style.paddingLeft).toBe("10px");
-    expect(blockquote.style.paddingRight).toBe("10px");
-    expect(blockquote.style.marginLeft).toBe("16px");
-    expect(blockquote.style.marginRight).toBe("16px");
+    expect(container.querySelector("blockquote")).toBeNull();
+    const quoteSection = container.querySelector(
+      "section.multiquote-1",
+    ) as HTMLElement;
+    expect(quoteSection).toBeTruthy();
+    expect(quoteSection.style.paddingLeft).toBe("10px");
+    expect(quoteSection.style.paddingRight).toBe("10px");
+    expect(quoteSection.style.marginLeft).toBe("16px");
+    expect(quoteSection.style.marginRight).toBe("16px");
   });
 
   it("keeps callout inner padding and relocates root horizontal padding via margin", () => {
@@ -372,16 +380,37 @@ describe("wechatCopyNormalizer", () => {
   it("does not override background of elements inside blockquote with explicit background", () => {
     const container = document.createElement("div");
     container.innerHTML =
-      '<section id="wemd" style="background-color: rgb(255, 255, 255);"><blockquote style="background-color: rgb(200, 200, 200);"><p>引用文字</p></blockquote><p>普通文字</p></section>';
+      '<section id="wemd" style="background-color: rgb(255, 255, 255);"><blockquote class="multiquote-1" style="background-color: rgb(200, 200, 200);"><p>引用文字</p></blockquote><p>普通文字</p></section>';
 
     normalizeCopyContainer(container);
 
-    const blockquote = container.querySelector("blockquote") as HTMLElement;
-    const innerP = blockquote.querySelector("p") as HTMLElement;
+    const quoteSection = container.querySelector(
+      "section.multiquote-1",
+    ) as HTMLElement;
+    const innerP = quoteSection.querySelector("p") as HTMLElement;
     const outerP = container.querySelector("div > p") as HTMLElement;
 
     expect(innerP.style.backgroundColor).toBe("");
     expect(outerP.style.backgroundColor).toBe("rgb(255, 255, 255)");
+  });
+
+  it("converts nested blockquotes to sections while preserving inline styles", () => {
+    const container = document.createElement("div");
+    container.innerHTML =
+      '<section id="wemd"><blockquote class="multiquote-1" style="border: 1px solid rgb(218, 229, 249); border-radius: 16px; padding: 16px;"><p>外层</p><blockquote class="multiquote-2" style="padding-top: 8px;"><p>内层</p></blockquote></blockquote></section>';
+
+    normalizeCopyContainer(container);
+
+    expect(container.querySelector("blockquote")).toBeNull();
+    const outer = container.querySelector(
+      "section.multiquote-1",
+    ) as HTMLElement;
+    const inner = outer?.querySelector("section.multiquote-2") as HTMLElement;
+    expect(outer).toBeTruthy();
+    expect(inner).toBeTruthy();
+    expect(outer.style.borderRadius).toBe("16px");
+    expect(inner.style.paddingTop).toBe("8px");
+    expect(inner.textContent).toBe("内层");
   });
   it("normalizes logical text alignment and removes caret styling", () => {
     const container = document.createElement("div");

@@ -210,7 +210,32 @@ const transformWemdRootSectionToDiv = (container: HTMLElement): void => {
   container.replaceChildren(wrapper);
 };
 
-export const stripCopyMetadata = (container: HTMLElement): void => {
+/**
+ * 微信公众号编辑器对原生 blockquote 会强制叠加宿主样式（左侧 3px 浅灰竖条），
+ * 行内 style 无法覆盖其 ::before 伪元素。复制前将 blockquote 转为保留全部样式与子节点的 section。
+ */
+const transformBlockquotesToSection = (container: HTMLElement): void => {
+  // 由内向外替换，确保嵌套多级引用均完整迁移属性与子节点
+  const blockquotes = Array.from(
+    container.querySelectorAll<HTMLElement>("blockquote"),
+  ).reverse();
+
+  blockquotes.forEach((blockquote) => {
+    const section = document.createElement("section");
+    Array.from(blockquote.attributes).forEach((attr) => {
+      section.setAttribute(attr.name, attr.value);
+    });
+    while (blockquote.firstChild) {
+      section.appendChild(blockquote.firstChild);
+    }
+    blockquote.replaceWith(section);
+  });
+};
+
+export const stripCopyMetadata = (
+  container: HTMLElement,
+  options?: { preserveMotionMeta?: boolean },
+): void => {
   const root = container.firstElementChild;
   if (root instanceof HTMLElement && root.id === "wemd") {
     root.removeAttribute("id");
@@ -225,6 +250,18 @@ export const stripCopyMetadata = (container: HTMLElement): void => {
     .forEach((node) => {
       node.removeAttribute("data-wemd-counter-generated");
     });
+
+  if (!options?.preserveMotionMeta) {
+    container
+      .querySelectorAll(
+        "[data-wemd-motion], [data-wemd-motion-role], [data-wemd-motion-frame]",
+      )
+      .forEach((node) => {
+        node.removeAttribute("data-wemd-motion");
+        node.removeAttribute("data-wemd-motion-role");
+        node.removeAttribute("data-wemd-motion-frame");
+      });
+  }
 };
 
 // ── Padding 迁移 ───────────────────────────────────
@@ -254,6 +291,7 @@ const shouldUseMarginForHorizontalOffset = (node: HTMLElement): boolean => {
   if (tagName === "HR") return true;
   if (node.classList.contains("callout")) return true;
   if (node.classList.contains("table-container")) return true;
+  if (node.getAttribute("data-mode") === "svg") return true;
   return false;
 };
 
@@ -432,6 +470,9 @@ const normalizeBlockBackgroundForWechat = (
   );
 
   blocks.forEach((node) => {
+    // 互动 SVG 容器（data-mode="svg"）自带完整视觉与背景，不写入 !important 覆写规则
+    if (node.closest('[data-mode="svg"]')) return;
+
     const background = node.style.getPropertyValue("background");
     const backgroundColor = node.style.getPropertyValue("background-color");
     const backgroundImage = node.style.getPropertyValue("background-image");
@@ -568,6 +609,7 @@ export interface WechatCopyNormalizationResult {
 
 export const normalizeCopyContainer = (
   container: HTMLElement,
+  options?: { preserveMotionMeta?: boolean },
 ): WechatCopyNormalizationResult => {
   materializeCodeLineBreaksForWechat(container);
   const preserveRootBackgroundCanvas =
@@ -575,7 +617,7 @@ export const normalizeCopyContainer = (
   if (!preserveRootBackgroundCanvas) {
     transformWemdRootSectionToDiv(container);
   }
-  stripCopyMetadata(container);
+  stripCopyMetadata(container, options);
   const rootBgColor = preserveRootBackgroundCanvas
     ? null
     : extractRootBackgroundColor(container);
@@ -585,8 +627,14 @@ export const normalizeCopyContainer = (
   normalizeBlockBackgroundForWechat(container, rootBgColor);
   materializeTextColorForWechat(container);
   normalizeWechatSpecRules(container);
+  transformBlockquotesToSection(container);
+
+  const hasInteractiveSvg = Boolean(
+    container.querySelector('[data-mode="svg"]'),
+  );
 
   return {
-    requiresExactHtmlTransport: preserveRootBackgroundCanvas,
+    requiresExactHtmlTransport:
+      preserveRootBackgroundCanvas || hasInteractiveSvg,
   };
 };

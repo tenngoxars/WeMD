@@ -28,6 +28,8 @@ import {
 } from "./wechatMathCompat";
 import { renderMermaidBlocks } from "./wechatMermaidRenderer";
 import { renderTableBlocks } from "./wechatTableRenderer";
+import { justifyImageRowsForExport } from "./imageLayoutJustify";
+import { extractThemeAccentColor } from "../utils/themeAccentColor";
 import { getDesktop } from "../lib/platformAdapter";
 
 // re-export 保持外部引用兼容
@@ -48,6 +50,8 @@ export interface WechatContainerOptions extends CopyToWechatOptions {
   fontFallback?: string;
   /** 长图导出时以该字号为基准等比缩放整篇文字 */
   fontSize?: number;
+  /** 长图导出需保留动效元属性以便展开退化，公众号复制默认清理 */
+  preserveMotionMeta?: boolean;
 }
 
 export interface RenderedWechatContainer {
@@ -342,9 +346,11 @@ export async function renderWechatContainer(
   document.body.appendChild(container);
 
   try {
+    const svgAccentColor = extractThemeAccentColor(css);
     const parser = createMarkdownParser({
       mathRenderer: "katex",
       showMacBar: options.showMacBar === true,
+      ...(svgAccentColor ? { svgAccentColor } : {}),
     });
     const rawHtml = parser.render(markdown);
     const themedCss = buildCopyCss(css);
@@ -377,9 +383,12 @@ export async function renderWechatContainer(
       container,
       options.tableWrap ?? getPublishingPreference("tableWrap"),
     );
+    await justifyImageRowsForExport(container);
     scaleContainerFontSize(container, options.fontSize);
     renderMacSignDotsToImages(container);
-    const { requiresExactHtmlTransport } = normalizeCopyContainer(container);
+    const { requiresExactHtmlTransport } = normalizeCopyContainer(container, {
+      preserveMotionMeta: options.preserveMotionMeta,
+    });
     return { container, requiresExactHtmlTransport, mathFallback };
   } catch (error) {
     container.remove();

@@ -3,11 +3,14 @@ import {
   Heading,
   List,
   Image,
+  GalleryHorizontalEnd,
   Loader2,
   Workflow,
   ChevronRight,
   ChevronLeft,
   ListEnd,
+  SlidersHorizontal,
+  Sparkles,
   WrapText,
 } from "lucide-react";
 import toast from "react-hot-toast";
@@ -20,9 +23,11 @@ import { uploadEditorImage } from "../../services/image/imageUploadFlow";
 import {
   blockTools,
   headingOptions,
+  imageLayoutTemplates,
   listOptions,
   mermaidMoreTemplates,
   mermaidPrimaryTemplates,
+  svgMotionTemplates,
   textFormatTools,
 } from "./toolbarConfigs";
 import {
@@ -33,6 +38,7 @@ import { SyntaxHelpPopover } from "./SyntaxHelpPopover";
 import { AiOptimizeButtons } from "./AiOptimize/AiOptimizeButtons";
 import { FormatMenu } from "./FormatMenu";
 import { ToolbarCompactMenu } from "./ToolbarCompactMenu";
+import { SvgMotionModal } from "./SvgMotionModal";
 import "./Toolbar.css";
 
 interface ToolbarProps {
@@ -46,9 +52,14 @@ export function Toolbar({ onInsert }: ToolbarProps) {
   const [showMermaidMore, setShowMermaidMore] = useState(false);
   const [showHeadingMenu, setShowHeadingMenu] = useState(false);
   const [showListMenu, setShowListMenu] = useState(false);
+  const [showImageLayoutMenu, setShowImageLayoutMenu] = useState(false);
+  const [showMotionMenu, setShowMotionMenu] = useState(false);
+  const [showMotionModal, setShowMotionModal] = useState(false);
   const mermaidMenuRef = useRef<HTMLDivElement>(null);
   const headingMenuRef = useRef<HTMLDivElement>(null);
   const listMenuRef = useRef<HTMLDivElement>(null);
+  const imageLayoutMenuRef = useRef<HTMLDivElement>(null);
+  const motionMenuRef = useRef<HTMLDivElement>(null);
   const mermaidMoreRef = useRef<HTMLDivElement>(null);
   const mermaidSubmenuRef = useRef<HTMLDivElement>(null);
   const toolbarRef = useRef<HTMLDivElement>(null);
@@ -99,16 +110,36 @@ export function Toolbar({ onInsert }: ToolbarProps) {
         setShowMermaidMenu(false);
         setShowMermaidMore(false);
       }
+      if (
+        imageLayoutMenuRef.current &&
+        !imageLayoutMenuRef.current.contains(target)
+      ) {
+        setShowImageLayoutMenu(false);
+      }
+      if (motionMenuRef.current && !motionMenuRef.current.contains(target)) {
+        setShowMotionMenu(false);
+      }
     };
 
-    const anyMenuOpen = showHeadingMenu || showListMenu || showMermaidMenu;
+    const anyMenuOpen =
+      showHeadingMenu ||
+      showListMenu ||
+      showMermaidMenu ||
+      showImageLayoutMenu ||
+      showMotionMenu;
     if (anyMenuOpen) {
       document.addEventListener("mousedown", handleClickOutside);
     }
     return () => {
       document.removeEventListener("mousedown", handleClickOutside);
     };
-  }, [showHeadingMenu, showListMenu, showMermaidMenu]);
+  }, [
+    showHeadingMenu,
+    showListMenu,
+    showMermaidMenu,
+    showImageLayoutMenu,
+    showMotionMenu,
+  ]);
 
   useEffect(() => {
     if (!showMermaidMore) return;
@@ -151,6 +182,8 @@ export function Toolbar({ onInsert }: ToolbarProps) {
       } else {
         setShowHeadingMenu(false);
         setShowListMenu(false);
+        setShowImageLayoutMenu(false);
+        setShowMotionMenu(false);
       }
       return next;
     });
@@ -242,6 +275,8 @@ export function Toolbar({ onInsert }: ToolbarProps) {
               setShowHeadingMenu((prev) => !prev);
               setShowListMenu(false);
               setShowMermaidMenu(false);
+              setShowImageLayoutMenu(false);
+              setShowMotionMenu(false);
             }}
             data-tooltip="标题"
           >
@@ -273,6 +308,8 @@ export function Toolbar({ onInsert }: ToolbarProps) {
               setShowListMenu((prev) => !prev);
               setShowHeadingMenu(false);
               setShowMermaidMenu(false);
+              setShowImageLayoutMenu(false);
+              setShowMotionMenu(false);
             }}
             data-tooltip="列表"
           >
@@ -388,6 +425,94 @@ export function Toolbar({ onInsert }: ToolbarProps) {
           )}
         </button>
 
+        <div className="md-toolbar-dropdown-container" ref={imageLayoutMenuRef}>
+          <button
+            className={`md-toolbar-btn ${showImageLayoutMenu ? "active" : ""}`}
+            onClick={() => {
+              setShowImageLayoutMenu((prev) => !prev);
+              setShowHeadingMenu(false);
+              setShowListMenu(false);
+              setShowMermaidMenu(false);
+              setShowMermaidMore(false);
+              setShowMotionMenu(false);
+            }}
+            aria-label="图片排版"
+            data-tooltip="图片排版"
+          >
+            <GalleryHorizontalEnd size={16} />
+          </button>
+          {showImageLayoutMenu && (
+            <div className="md-toolbar-dropdown-menu">
+              {imageLayoutTemplates.map((template) => (
+                <button
+                  key={template.label}
+                  className="md-toolbar-dropdown-item"
+                  onClick={() => {
+                    onInsert(
+                      template.prefix,
+                      template.suffix,
+                      template.placeholder,
+                    );
+                    setShowImageLayoutMenu(false);
+                  }}
+                >
+                  <template.icon size={14} className="mr-2" />
+                  <span>{template.label}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="md-toolbar-dropdown-container" ref={motionMenuRef}>
+          <button
+            className={`md-toolbar-btn ${showMotionMenu ? "active" : ""}`}
+            onClick={() => {
+              setShowMotionMenu((prev) => !prev);
+              setShowHeadingMenu(false);
+              setShowListMenu(false);
+              setShowMermaidMenu(false);
+              setShowMermaidMore(false);
+              setShowImageLayoutMenu(false);
+            }}
+            aria-label="互动动效"
+            data-tooltip="互动动效"
+          >
+            <Sparkles size={16} />
+          </button>
+          {showMotionMenu && (
+            <div className="md-toolbar-dropdown-menu">
+              <button
+                className="md-toolbar-dropdown-item"
+                onClick={() => {
+                  setShowMotionMenu(false);
+                  setShowMotionModal(true);
+                }}
+              >
+                <SlidersHorizontal size={14} className="mr-2" />
+                <span>自定义配置…</span>
+              </button>
+              {svgMotionTemplates.map((template) => (
+                <button
+                  key={template.label}
+                  className="md-toolbar-dropdown-item"
+                  onClick={() => {
+                    onInsert(
+                      template.prefix,
+                      template.suffix,
+                      template.placeholder,
+                    );
+                    setShowMotionMenu(false);
+                  }}
+                >
+                  <template.icon size={14} className="mr-2" />
+                  <span>{template.label}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
         <div className="md-toolbar-divider" />
 
         <button
@@ -424,10 +549,19 @@ export function Toolbar({ onInsert }: ToolbarProps) {
           uploading={uploading}
           onUpload={handleImageClick}
           onMermaidInsert={handleMermaidInsert}
+          onOpenMotionModal={() => setShowMotionModal(true)}
           linkToFootnote={linkToFootnote}
           tableWrap={tableWrap}
           onToggleLinkToFootnote={toggleLinkToFootnote}
           onToggleTableWrap={toggleTableWrap}
+        />
+      )}
+
+      {showMotionModal && (
+        <SvgMotionModal
+          open={showMotionModal}
+          onClose={() => setShowMotionModal(false)}
+          onInsertMarkdown={(mdBlock) => onInsert(mdBlock, "", "")}
         />
       )}
 
