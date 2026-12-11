@@ -27,6 +27,20 @@ export interface ImageHostConfig {
 }
 
 /**
+ * 图床返回非 2xx 时的错误。
+ * 保留 HTTP 状态码，便于上层区分限流（429）等可重试情况。
+ */
+export class ImageHostRequestError extends Error {
+  readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "ImageHostRequestError";
+    this.status = status;
+  }
+}
+
+/**
  * 图床管理器
  * 使用动态导入实现按需加载，减少首屏加载体积
  */

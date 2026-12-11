@@ -4,6 +4,7 @@ import {
   isLocalImageSrc,
   resolveLocalImagePath,
 } from "../../utils/localImageResolver";
+import { ImageHostRequestError } from "./ImageUploader";
 import { uploadEditorImage } from "./imageUploadFlow";
 
 // 匹配 markdown 图片语法：![alt](src)、![alt](src "title")、![alt](<src>)
@@ -28,6 +29,12 @@ export interface UploadLocalImagesResult {
   markdown: string;
   uploaded: number;
   failed: LocalImageUploadFailure[];
+  /** 绝对路径 → 在线地址；调用方可用它在最新正文上重放替换 */
+  replacements: Map<string, string>;
+  /** 是否因图床限流（HTTP 429）中止了剩余图片 */
+  rateLimited: boolean;
+  /** 限流中止时未尝试上传的图片数量 */
+  skipped: number;
 }
 
 export interface UploadLocalImagesDeps {
@@ -39,6 +46,12 @@ export interface UploadLocalImagesDeps {
   }>;
   upload?: (file: File) => Promise<string>;
   onProgress?: (done: number, total: number) => void;
+  /** 相邻两张图片之间的最小间隔毫秒数；官方图床有单 IP 限流时需要 */
+  minIntervalMs?: number;
+  /** 判断错误是否为限流，命中后中止剩余请求 */
+  isRateLimitError?: (error: unknown) => boolean;
+  /** 可注入的等待实现，便于测试 */
+  sleep?: (ms: number) => Promise<void>;
 }
 
 interface MarkdownImageMatch {
@@ -173,6 +186,44 @@ const defaultUpload: NonNullable<UploadLocalImagesDeps["upload"]> = async (
   return result.url;
 };
 
+const defaultSleep = (ms: number) =>
+  new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+// 429 限流：优先看 HTTP 状态码，其次兜底匹配错误文案
+export function isRateLimitError(error: unknown): boolean {
+  if (error instanceof ImageHostRequestError && error.status === 429) {
+    return true;
+  }
+  const message = error instanceof Error ? error.message : String(error);
+  return /(^|\D)429(\D|$)|too many requests|请求(过于)?频繁|限流/i.test(
+    message,
+  );
+}
+
+// 把「绝对路径 → 在线地址」映射应用回 markdown，仅替换代码块以外的真实图片。
+// 上传结束前正文可能已被继续编辑，用最新正文重放一遍才不会把期间的内容覆盖掉。
+export function applyLocalImageReplacements(
+  markdown: string,
+  baseDir: string,
+  replacements: ReadonlyMap<string, string>,
+): string {
+  if (replacements.size === 0) return markdown;
+
+  const chunks: string[] = [];
+  let cursor = 0;
+  for (const item of scanLocalImageMatches(markdown)) {
+    const url = replacements.get(resolveLocalImagePath(item.src, baseDir));
+    if (!url) continue;
+    chunks.push(markdown.slice(cursor, item.openEnd));
+    chunks.push(url);
+    chunks.push(markdown.slice(item.tailStart, item.to));
+    cursor = item.to;
+  }
+  if (cursor === 0) return markdown;
+  chunks.push(markdown.slice(cursor));
+  return chunks.join("");
+}
+
 // 把 markdown 里所有本地图片上传到图床，并把代码块以外的真实图片 src 替换为在线链接
 export async function uploadLocalImagesInMarkdown(
   markdown: string,
@@ -181,18 +232,22 @@ export async function uploadLocalImagesInMarkdown(
 ): Promise<UploadLocalImagesResult> {
   const readImage = deps.readImage ?? defaultReadImage;
   const upload = deps.upload ?? defaultUpload;
-
-  const matches = scanLocalImageMatches(markdown);
-  if (matches.length === 0) {
-    return { markdown, uploaded: 0, failed: [] };
-  }
+  const sleep = deps.sleep ?? defaultSleep;
+  const isRateLimited = deps.isRateLimitError ?? isRateLimitError;
+  const minIntervalMs = deps.minIntervalMs ?? 0;
 
   const refs = collectLocalImageRefs(markdown, baseDir);
   const urlByPath = new Map<string, string>();
   const failed: LocalImageUploadFailure[] = [];
-  let done = 0;
+  let rateLimited = false;
+  let skipped = 0;
 
-  for (const ref of refs) {
+  deps.onProgress?.(0, refs.length);
+
+  for (const [index, ref] of refs.entries()) {
+    // 官方图床按 IP 限流，逐张之间留出间隔，避免连续请求直接 429
+    if (index > 0 && minIntervalMs > 0) await sleep(minIntervalMs);
+
     try {
       const res = await readImage(ref.absPath);
       if (!res.success || !res.data) {
@@ -203,47 +258,29 @@ export async function uploadLocalImagesInMarkdown(
         basenameOf(ref.absPath),
         res.mime || "image/png",
       );
-      const url = await upload(file);
-      urlByPath.set(ref.absPath, url);
+      urlByPath.set(ref.absPath, await upload(file));
     } catch (error) {
       failed.push({
         src: ref.src,
         reason: error instanceof Error ? error.message : String(error),
       });
+      // 命中限流后剩余的图片只会继续被拒，直接中止并把数量报给调用方
+      if (isRateLimited(error)) {
+        rateLimited = true;
+        skipped = refs.length - index - 1;
+        deps.onProgress?.(index + 1, refs.length);
+        break;
+      }
     }
-    done += 1;
-    deps.onProgress?.(done, refs.length);
+    deps.onProgress?.(index + 1, refs.length);
   }
-
-  if (urlByPath.size === 0) {
-    return { markdown, uploaded: 0, failed };
-  }
-
-  // 按 collect 时记录的 src 原文替换，仅作用于非代码区匹配到的真实图片范围
-  const urlBySrc = new Map<string, string>();
-  for (const ref of refs) {
-    const url = urlByPath.get(ref.absPath);
-    if (!url) continue;
-    for (const src of ref.srcs) {
-      urlBySrc.set(src, url);
-    }
-  }
-
-  const chunks: string[] = [];
-  let cursor = 0;
-  for (const item of matches) {
-    const url = urlBySrc.get(item.src);
-    if (!url) continue;
-    chunks.push(markdown.slice(cursor, item.openEnd));
-    chunks.push(url);
-    chunks.push(markdown.slice(item.tailStart, item.to));
-    cursor = item.to;
-  }
-  chunks.push(markdown.slice(cursor));
 
   return {
-    markdown: chunks.join(""),
+    markdown: applyLocalImageReplacements(markdown, baseDir, urlByPath),
     uploaded: urlByPath.size,
     failed,
+    replacements: urlByPath,
+    rateLimited,
+    skipped,
   };
 }

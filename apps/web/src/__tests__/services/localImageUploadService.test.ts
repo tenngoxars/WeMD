@@ -1,10 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  applyLocalImageReplacements,
   base64ToFile,
   collectLocalImageRefs,
+  isRateLimitError,
   uploadLocalImagesInMarkdown,
   type UploadLocalImagesDeps,
 } from "../../services/image/localImageUploadService";
+import { ImageHostRequestError } from "../../services/image/ImageUploader";
 
 const BASE_DIR = "/ws/post";
 
@@ -116,6 +119,16 @@ describe("collectLocalImageRefs", () => {
     const md = "\\![escaped](./a.png)\n\\\\![real](./b.png)";
     const refs = collectLocalImageRefs(md, BASE_DIR);
     expect(refs.map((r) => r.src)).toEqual(["./b.png"]);
+  });
+
+  it("markdown-it 转义的 %20 与中文路径解析为同一个绝对路径", () => {
+    const md = [
+      "![a](./my%20images/%E4%B8%AD%E6%96%87.png)",
+      "![b](<./my images/中文.png>)",
+    ].join("\n");
+    const refs = collectLocalImageRefs(md, BASE_DIR);
+    expect(refs).toHaveLength(1);
+    expect(refs[0].absPath).toBe("/ws/post/my images/中文.png");
   });
 });
 
@@ -278,7 +291,7 @@ describe("uploadLocalImagesInMarkdown", () => {
     );
   });
 
-  it("onProgress 逐张汇报进度", async () => {
+  it("onProgress 先报总数，再逐张汇报进度", async () => {
     const md = "![a](a.png)\n![b](b.png)";
     const progress: Array<[number, number]> = [];
     await uploadLocalImagesInMarkdown(md, BASE_DIR, {
@@ -287,9 +300,137 @@ describe("uploadLocalImagesInMarkdown", () => {
       onProgress: (done, total) => progress.push([done, total]),
     });
     expect(progress).toEqual([
+      [0, 2],
       [1, 2],
       [2, 2],
     ]);
+  });
+
+  it("返回绝对路径到在线地址的替换映射，供调用方重放", async () => {
+    const md = "![a](./a.png)\n![b](b.png)";
+    const result = await uploadLocalImagesInMarkdown(md, BASE_DIR, {
+      readImage: makeReadImage(),
+      upload: makeUpload(),
+    });
+    expect([...result.replacements]).toEqual([
+      ["/ws/post/a.png", "https://cdn.example.com/a.png"],
+      ["/ws/post/b.png", "https://cdn.example.com/b.png"],
+    ]);
+    expect(result.rateLimited).toBe(false);
+    expect(result.skipped).toBe(0);
+  });
+
+  it("官方图床逐张之间按间隔等待，第一张不等待", async () => {
+    const md = "![a](a.png)\n![b](b.png)\n![c](c.png)";
+    const sleep = vi.fn(async () => undefined);
+    const result = await uploadLocalImagesInMarkdown(md, BASE_DIR, {
+      readImage: makeReadImage(),
+      upload: makeUpload(),
+      minIntervalMs: 2500,
+      sleep,
+    });
+    expect(sleep.mock.calls).toEqual([[2500], [2500]]);
+    expect(result.uploaded).toBe(3);
+  });
+
+  it("自有图床（不限速）不做额外等待", async () => {
+    const sleep = vi.fn(async () => undefined);
+    await uploadLocalImagesInMarkdown("![a](a.png)\n![b](b.png)", BASE_DIR, {
+      readImage: makeReadImage(),
+      upload: makeUpload(),
+      sleep,
+    });
+    expect(sleep).not.toHaveBeenCalled();
+  });
+
+  it("遇到 429 中止剩余上传，保留已成功图片的替换", async () => {
+    const md = "![a](a.png)\n![b](b.png)\n![c](c.png)";
+    const upload = vi.fn(async (file: File) => {
+      if (file.name === "b.png") {
+        throw new ImageHostRequestError("最多 10 秒 8 张", 429);
+      }
+      return `https://cdn.example.com/${file.name}`;
+    });
+    const sleep = vi.fn(async () => undefined);
+
+    const result = await uploadLocalImagesInMarkdown(md, BASE_DIR, {
+      readImage: makeReadImage(),
+      upload,
+      minIntervalMs: 2500,
+      sleep,
+    });
+
+    expect(upload).toHaveBeenCalledTimes(2);
+    expect(result.uploaded).toBe(1);
+    expect(result.rateLimited).toBe(true);
+    expect(result.skipped).toBe(1);
+    expect(result.failed).toEqual([
+      { src: "b.png", reason: "最多 10 秒 8 张" },
+    ]);
+    expect(result.markdown).toBe(
+      "![a](https://cdn.example.com/a.png)\n![b](b.png)\n![c](c.png)",
+    );
+  });
+
+  it("isRateLimitError 识别状态码与常见限流文案", () => {
+    expect(isRateLimitError(new ImageHostRequestError("x", 429))).toBe(true);
+    expect(isRateLimitError(new ImageHostRequestError("x", 500))).toBe(false);
+    expect(isRateLimitError(new Error("上传失败: Too Many Requests"))).toBe(
+      true,
+    );
+    expect(isRateLimitError(new Error("请求过于频繁，请稍后再试"))).toBe(true);
+    expect(isRateLimitError(new Error("File not found"))).toBe(false);
+    expect(isRateLimitError(new Error("图片 id 4290 不存在"))).toBe(false);
+  });
+});
+
+describe("applyLocalImageReplacements", () => {
+  it("把映射重放到后续编辑过的正文，只改图片链接", () => {
+    const latest = "新写的一段\n\n![a](./a.png)\n\n又写了一段";
+    const replacements = new Map([
+      ["/ws/post/a.png", "https://cdn.example.com/a.png"],
+    ]);
+    expect(applyLocalImageReplacements(latest, BASE_DIR, replacements)).toBe(
+      "新写的一段\n\n![a](https://cdn.example.com/a.png)\n\n又写了一段",
+    );
+  });
+
+  it("仍跳过代码块中未上传的图片，并保留 title", () => {
+    const latest = [
+      "```md",
+      "![a](./a.png)",
+      "```",
+      "",
+      '![a](./a.png "标题")',
+      "",
+      "![b](./b.png)",
+    ].join("\n");
+    const replacements = new Map([
+      ["/ws/post/a.png", "https://cdn.example.com/a.png"],
+    ]);
+    expect(applyLocalImageReplacements(latest, BASE_DIR, replacements)).toBe(
+      [
+        "```md",
+        "![a](./a.png)",
+        "```",
+        "",
+        '![a](https://cdn.example.com/a.png "标题")',
+        "",
+        "![b](./b.png)",
+      ].join("\n"),
+    );
+  });
+
+  it("空映射或没有命中时原样返回", () => {
+    const md = "![a](./a.png)";
+    expect(applyLocalImageReplacements(md, BASE_DIR, new Map())).toBe(md);
+    expect(
+      applyLocalImageReplacements(
+        md,
+        BASE_DIR,
+        new Map([["/ws/post/z.png", "https://cdn.example.com/z.png"]]),
+      ),
+    ).toBe(md);
   });
 });
 

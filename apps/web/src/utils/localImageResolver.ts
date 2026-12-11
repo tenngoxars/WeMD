@@ -50,21 +50,30 @@ export function dirnameOf(filePath: string): string {
   return normalized.slice(0, index);
 }
 
+// markdown 里的中文、空格等字符会被 markdown-it 转成 %E5.. / %20 落进 src，
+// 这里统一解码一次再归一化，否则协议层只会解掉一层，二次编码后文件找不到。
+// 含裸 % 等非法转义序列时解码会抛错，此时保留原文继续处理。
+function decodePathOnce(value: string): string {
+  if (!value.includes("%")) return value;
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
 // 把本地图片 src 解析为绝对路径；相对路径基于 baseDir（同样兼容两种分隔符）
 export function resolveLocalImagePath(src: string, baseDir: string): string {
   let value = src.trim();
 
   if (/^file:\/\//i.test(value)) {
-    value = value.replace(/^file:\/\//i, "");
-    try {
-      value = decodeURIComponent(value);
-    } catch {
-      // 含未编码字符时按原文继续处理
-    }
+    value = decodePathOnce(value.replace(/^file:\/\//i, ""));
     // file:///C:/a.png → C:/a.png
     if (/^\/[A-Za-z]:\//.test(value)) {
       value = value.slice(1);
     }
+  } else {
+    value = decodePathOnce(value);
   }
 
   value = value.replace(/\\/g, "/");

@@ -93,6 +93,31 @@ describe("resolveLocalImagePath", () => {
       "C:/ws/post/a.png",
     );
   });
+
+  it("先解码 markdown-it 转义的 %20 与中文，再拼接与归一化", () => {
+    expect(resolveLocalImagePath("./my%20images/a.png", "/w")).toBe(
+      "/w/my images/a.png",
+    );
+    expect(
+      resolveLocalImagePath("./%E5%9B%BE%E7%89%87.png", "C:/ws/post"),
+    ).toBe("C:/ws/post/图片.png");
+    expect(
+      resolveLocalImagePath(
+        "file:///C:/my%20images/%E4%B8%AD%E6%96%87.png",
+        "/w",
+      ),
+    ).toBe("C:/my images/中文.png");
+    // Typora / Obsidian 导出的 %20 路径同样能被批量上传链路解析到真实文件
+    expect(resolveLocalImagePath("./%E5%9B%BE/a.png", "/w")).toBe(
+      "/w/图/a.png",
+    );
+  });
+
+  it("非法转义序列与已解码路径按原文处理，不抛错", () => {
+    expect(resolveLocalImagePath("./100%.png", "/w")).toBe("/w/100%.png");
+    expect(resolveLocalImagePath("./a%ZZ.png", "/w")).toBe("/w/a%ZZ.png");
+    expect(resolveLocalImagePath("./中文 图.png", "/w")).toBe("/w/中文 图.png");
+  });
 });
 
 describe("toLocalImageUrl & rewriteLocalImagesInHtml", () => {
@@ -141,5 +166,14 @@ describe("toLocalImageUrl & rewriteLocalImagesInHtml", () => {
     expect(rewriteLocalImagesInHtml('<img src="a.png">', "")).toBe(
       '<img src="a.png">',
     );
+  });
+
+  it("中文与空格路径只编码一次，不会出现 %25 双重编码", () => {
+    const html = '<img src="./my%20images/%E4%B8%AD%E6%96%87.png" alt="图">';
+    const out = rewriteLocalImagesInHtml(html, baseDir);
+    expect(out).toContain(
+      `src="wemd-file://local/${encodeURIComponent("C:/ws/post/my images/中文.png")}"`,
+    );
+    expect(out).not.toContain("%25");
   });
 });
