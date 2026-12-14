@@ -6,8 +6,7 @@
     "build": "turbo run build",
     "dev": "turbo run dev",
     "dev:web": "pnpm --filter @wemd/web run dev",
-    "dev:electron": "ELECTRON_START_URL=http://localhost:5173 NODE_ENV=development pnpm --filter wemd-electron run dev -- --dev",
-    "dev:desktop": "node scripts/run-desktop-dev.mjs",
+    "dev:desktop": "pnpm --filter @wemd/desktop run tauri:dev",
     "lint": "turbo run lint",
     "release": "node scripts/release.mjs",
     "test": "node --test scripts/__tests__/*.test.mjs && turbo run test:ci --continue=always --log-order=grouped",
@@ -25,8 +24,7 @@
     "prettier": "^3.0.0",
     "turbo": "^2.7.2",
     "typescript": "^5.0.0",
-    "typescript-eslint": "^8.50.0",
-    "wait-on": "^7.0.1"
+    "typescript-eslint": "^8.50.0"
   },
   "lint-staged": {
     "apps/web/**/*.{ts,tsx}": [

@@ -80,7 +80,7 @@ export function normalizeReleaseVersion(raw) {
   const parsed = parseSemverParts(raw);
   if (parsed.major !== 2) {
     throw new Error(
-      `当前脚本仅支持 v2.x Tauri 发版（收到 v${parsed.version}）；v1.x 请手工同步 apps/electron/package.json`,
+      `当前脚本仅支持 v2.x Tauri 发版（收到 v${parsed.version}）`,
     );
   }
   return {

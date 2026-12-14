@@ -13,8 +13,8 @@ node_modules/
 *.md
 *.log
 
-# Electron (not needed for web Docker)
-apps/electron/
+# Desktop (not needed for web Docker)
+apps/desktop/
 
 # Server (not needed for web-only Docker)
 apps/server/

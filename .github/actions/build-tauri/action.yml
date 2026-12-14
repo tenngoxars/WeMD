@@ -45,8 +45,6 @@ runs:
 
     - name: Install dependencies
       shell: bash
-      env:
-        ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
       run: pnpm install --frozen-lockfile
 
     # 发版：签名更新包，安装包与 .sig 上传到草稿 Release；latest.json 由 updater-json 统一生成，避免并发读改写丢平台
@@ -57,7 +55,6 @@ runs:
         GITHUB_TOKEN: ${{ inputs.github-token }}
         TAURI_SIGNING_PRIVATE_KEY: ${{ inputs.signing-private-key }}
         TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ inputs.signing-private-key-password }}
-        ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
       with:
         projectPath: apps/desktop
         tauriScript: pnpm tauri
@@ -69,8 +66,6 @@ runs:
     - name: Build only
       if: inputs.is-tag != 'true'
       shell: bash
-      env:
-        ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
       run: pnpm --filter @wemd/desktop tauri build --bundles ${{ inputs.bundles }}
 
     - name: Upload workflow artifacts

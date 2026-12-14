@@ -18,7 +18,7 @@ pnpm install
 # 启动 Web 开发服务器（http://localhost:5173）
 pnpm dev:web
 
-# 启动桌面端：会先启动 Web 服务，就绪后再启动 Electron
+# 启动桌面端（Tauri 2，会自动启动 Web 服务）
 pnpm dev:desktop
 ```
 
@@ -28,10 +28,8 @@ pnpm dev:desktop
 # Web
 pnpm --filter @wemd/web build
 
-# 桌面安装包
-pnpm --filter wemd-electron run build:mac
-pnpm --filter wemd-electron run build:win
-pnpm --filter wemd-electron run build:linux
+# 桌面安装包（Tauri 2，需安装 Rust 工具链）
+pnpm --filter @wemd/desktop run tauri:build
 ```
 
 ## 项目结构
@@ -40,7 +38,7 @@ pnpm --filter wemd-electron run build:linux
 WeMD/
 ├── apps/
 │   ├── web/        # React + Vite 前端
-│   ├── electron/   # Electron 桌面端
+│   ├── desktop/    # Tauri 2 桌面端（Rust + WebView）
 │   └── server/     # NestJS 图片上传服务
 ├── packages/
 │   └── core/       # Markdown 解析、主题与公共工具
@@ -54,8 +52,8 @@ WeMD/
 
 - 保持改动聚焦，只修改完成当前问题必要的文件。
 - 优先复用现有组件、服务、hook、状态和测试工具。
-- 复制到公众号、Markdown 渲染、主题、图床、文件系统和 Electron IPC 都是高风险链路，改动时需要补充对应测试。
-- 用户可见文案使用中文，必要时保留 Markdown、Electron、PR 等英文专业词。
+- 复制到公众号、Markdown 渲染、主题、图床、文件系统和桌面端桥接（Tauri）都是高风险链路，改动时需要补充对应测试。
+- 用户可见文案使用中文，必要时保留 Markdown、Tauri、PR 等英文专业词。
 
 ## 必要检查
 
@@ -66,7 +64,7 @@ pnpm --filter @wemd/core test -- --run
 pnpm --filter @wemd/web lint
 pnpm --filter @wemd/web test -- --run
 pnpm --filter @wemd/web build
-pnpm --filter wemd-electron test
+cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml
 pnpm --filter @wemd/server test
 ```
 
