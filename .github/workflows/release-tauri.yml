@@ -30,9 +30,30 @@ jobs:
     outputs:
       release-id: ${{ steps.create.outputs.release-id }}
     steps:
-      - name: Fetch changelog for release notes
+      - name: Checkout version manifest
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: apps/web/package.json
+          sparse-checkout-cone-mode: false
+          fetch-depth: 1
+
+      - name: Verify tag matches package version
         run: |
-          curl -fsSL https://raw.githubusercontent.com/tenngoxars/WeMD-homepage/main/vp-docs/about/changelog.md -o /tmp/wemd-changelog.md
+          pkg_version=$(jq -r .version apps/web/package.json)
+          expected_version="${GITHUB_REF_NAME#v}"
+          if [[ "$pkg_version" != "$expected_version" ]]; then
+            echo "::error::tag ${GITHUB_REF_NAME} 与 apps/web/package.json 版本（${pkg_version}）不一致，请先更新版本号再打 tag"
+            exit 1
+          fi
+
+      - name: Fetch changelog for release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api \
+            -H "Accept: application/vnd.github.raw+json" \
+            "repos/tenngoxars/WeMD-homepage/contents/vp-docs/about/changelog.md?ref=main" \
+            > /tmp/wemd-changelog.md
 
       - name: Extract release notes
         run: |
