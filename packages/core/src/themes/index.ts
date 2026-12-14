@@ -1,4 +1,5 @@
 export * from "./basic";
+export * from "./image-layout-base";
 
 export * from "./code-github";
 export * from "./code-github-dark";

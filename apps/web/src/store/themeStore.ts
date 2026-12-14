@@ -5,7 +5,10 @@ import {
   type CustomTheme,
   type DesignerVariables,
 } from "./themes/builtInThemes";
-import { convertCssToWeChatDarkMode } from "@wemd/core";
+import {
+  convertCssToWeChatDarkMode,
+  withImageLayoutFallbackCss,
+} from "@wemd/core";
 import toast from "react-hot-toast";
 import { generateCSS } from "../components/Theme/ThemeDesigner/generateCSS";
 import { normalizeDesignerVariables } from "../components/Theme/ThemeDesigner/defaults";
@@ -184,10 +187,12 @@ export const useThemeStore = create<ThemeStore>((set, get) => {
       const builtIn = builtInThemes.find((t) => t.id === themeId);
       let css = builtIn ? builtIn.css : "";
 
-      // 再查找自定义主题
+      // 再查找自定义主题（前置多图排版基础样式，避免老版本/外部 CSS 主题缺失布局规则）
       if (!css) {
         const custom = state.customThemes.find((t) => t.id === themeId);
-        css = custom ? custom.css : builtInThemes[0].css;
+        css = custom
+          ? withImageLayoutFallbackCss(custom.css)
+          : builtInThemes[0].css;
       }
 
       // 深色模式下：使用微信颜色转换算法
