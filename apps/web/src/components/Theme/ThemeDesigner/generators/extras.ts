@@ -179,11 +179,14 @@ ${presets.quoteExtras}
   padding: 0;
   border: 0;
   border-radius: var(--wemd-image-border-radius);
+  background: transparent;
+  box-shadow: none;
   box-sizing: border-box;
 }
 
 #wemd .imageflow-caption {
   text-align: center;
+  text-indent: 0;
   margin: 6px 0 0;
   padding: 0;
   color: var(--wemd-image-caption-color);
@@ -212,6 +215,8 @@ ${presets.quoteExtras}
 }
 
 #wemd .image-layout-cell {
+  flex-shrink: 0;
+  min-width: 0;
   margin: 0;
   padding: 0;
   box-sizing: border-box;
@@ -249,6 +254,8 @@ ${presets.quoteExtras}
   padding: 0;
   border: 0;
   border-radius: var(--wemd-image-border-radius);
+  background: transparent;
+  box-shadow: none;
   box-sizing: border-box;
 }
 
@@ -256,6 +263,7 @@ ${presets.quoteExtras}
   margin: 6px 0 0;
   padding: 0;
   text-align: center;
+  text-indent: 0;
   color: var(--wemd-image-caption-color);
   font-size: var(--wemd-image-caption-font-size);
   line-height: 1.5;

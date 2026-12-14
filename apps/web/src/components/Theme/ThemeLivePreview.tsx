@@ -5,7 +5,9 @@ import {
   createMarkdownParser,
   processHtml,
   convertCssToWeChatDarkMode,
+  withImageLayoutFallbackCss,
 } from "@wemd/core";
+import { justifyImageRowsForPreview } from "../../services/imageLayoutJustify";
 import { useEditorStore } from "../../store/editorStore";
 import type {
   DesignerSectionId,
@@ -185,6 +187,14 @@ export const ThemeLivePreview = memo(function ThemeLivePreview({
   const onInspectRef = useRef(onInspectElement);
   const previewFlashTimerRef = useRef<number | null>(null);
   const previewFlashElRef = useRef<HTMLElement | null>(null);
+  const justifyCleanupRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    return () => {
+      justifyCleanupRef.current?.();
+      justifyCleanupRef.current = null;
+    };
+  }, []);
 
   useEffect(() => {
     onInspectRef.current = onInspectElement;
@@ -245,10 +255,10 @@ export const ThemeLivePreview = memo(function ThemeLivePreview({
     [],
   );
 
-  const finalCss = useMemo(
-    () => (isDarkMode ? convertCssToWeChatDarkMode(css) : css),
-    [css, isDarkMode],
-  );
+  const finalCss = useMemo(() => {
+    const withBase = withImageLayoutFallbackCss(css);
+    return isDarkMode ? convertCssToWeChatDarkMode(withBase) : withBase;
+  }, [css, isDarkMode]);
   // 当前文章为空（例如刚启动尚未加载或空白文档）时自动回退到内置示例，避免预览区白板
   const previewContent =
     useCurrentArticle && currentMarkdown && currentMarkdown.trim().length > 0
@@ -371,8 +381,13 @@ export const ThemeLivePreview = memo(function ThemeLivePreview({
         themeStyle.textContent = finalCss;
         const htmlChanged = lastHtmlRef.current !== html;
         if (htmlChanged) {
+          justifyCleanupRef.current?.();
           root.innerHTML = html;
           lastHtmlRef.current = html;
+          justifyCleanupRef.current = justifyImageRowsForPreview(root);
+        } else if (!justifyCleanupRef.current) {
+          // StrictMode 模拟卸载后重挂载时 html 未变，需重新绑定异步图片的等高监听
+          justifyCleanupRef.current = justifyImageRowsForPreview(root);
         }
 
         iframe.contentWindow?.scrollTo(0, scrollY);

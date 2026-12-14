@@ -1,3 +1,5 @@
+import { imageFlowBaseCss, imageLayoutBaseCss } from "./image-layout-base";
+
 export const basicTheme = `/* 默认样式，最佳实践 */
 
 /* 全局属性 */
@@ -381,131 +383,9 @@ export const basicTheme = `/* 默认样式，最佳实践 */
 #wemd .inline-equation > svg {
 }
 
-#wemd .imageflow-layer1 {
-  margin-top: 1em;
-  margin-bottom: 0.5em;
-  white-space: normal;
-  border: 0px none;
-  padding: 0px;
-  overflow: hidden;
-}
+${imageFlowBaseCss}
 
-#wemd .imageflow-layer2 {
-  white-space: nowrap;
-  width: 100%;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-  scroll-snap-type: x mandatory;
-  padding-bottom: 4px;
-}
-
-#wemd .imageflow-layer3 {
-  display: inline-block;
-  word-wrap: break-word;
-  white-space: normal;
-  vertical-align: top;
-  width: auto;
-  margin-right: 10px;
-  scroll-snap-align: start;
-  border-radius: 8px;
-  overflow: hidden;
-  box-sizing: border-box;
-}
-
-#wemd .imageflow-layer3:last-child {
-  margin-right: 0;
-}
-
-#wemd .imageflow-img {
-  display: block;
-  height: 172px;
-  width: auto;
-  max-width: none;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 8px;
-  box-sizing: border-box;
-}
-
-#wemd .imageflow-caption {
-  text-align: center;
-  margin: 6px 0 0;
-  padding: 0;
-  color: #888;
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-/* 扩展图片排版（双图并排 / 三图网格 / 1大2小拼图） */
-#wemd .image-layout-grid,
-#wemd .image-layout-hero {
-  margin: 1em 0;
-  padding: 0;
-  border: 0;
-}
-
-#wemd .image-layout-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  margin: 0 0 10px;
-  padding: 0;
-}
-
-#wemd .image-layout-row:last-child {
-  margin-bottom: 0;
-}
-
-#wemd .image-layout-cell {
-  margin: 0;
-  padding: 0;
-  box-sizing: border-box;
-  overflow: hidden;
-}
-
-#wemd .image-layout-cell-2 {
-  width: 48.5%;
-}
-
-#wemd .image-layout-cell-3 {
-  width: 32%;
-}
-
-#wemd .image-layout-cell-empty {
-  visibility: hidden;
-}
-
-#wemd .image-layout-hero-lead {
-  width: 100%;
-  margin: 0 0 10px;
-  padding: 0;
-  box-sizing: border-box;
-}
-
-#wemd .image-layout-hero-lead:last-child {
-  margin-bottom: 0;
-}
-
-#wemd .image-layout-img {
-  display: block;
-  width: 100%;
-  height: auto;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 6px;
-  box-sizing: border-box;
-}
-
-#wemd .image-layout-caption {
-  margin: 6px 0 0;
-  padding: 0;
-  text-align: center;
-  color: #7f8794;
-  font-size: 12px;
-  line-height: 1.5;
-}
+${imageLayoutBaseCss}
 
 #wemd .nice-suffix-juejin-container {
   margin-top: 20px !important;
