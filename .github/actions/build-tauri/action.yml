@@ -27,15 +27,15 @@ inputs:
 runs:
   using: composite
   steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 22
+
     - name: Setup PNPM
       uses: pnpm/action-setup@v6
       with:
         version: 9.0.2
-
-    - uses: actions/setup-node@v7
-      with:
-        node-version: 22
-        cache: pnpm
+        cache: true
 
     - uses: dtolnay/rust-toolchain@stable
 
