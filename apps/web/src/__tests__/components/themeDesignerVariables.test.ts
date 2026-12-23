@@ -108,4 +108,43 @@ describe("theme designer variables, semantic model & CSS generator", () => {
     expect(fromSpec.pagePadding).toBe(14);
     expect(fromSpec.tableHeaderColor).toBe("#2563EB");
   });
+
+  it("正文字重默认为 400，旧主题缺失或非法值回退 400 并输出 --wemd-font-weight 及正文选择器", () => {
+    expect(defaultVariables.fontWeight).toBe("400");
+    expect(normalizeDesignerVariables({}).fontWeight).toBe("400");
+    expect(
+      normalizeDesignerVariables({
+        fontWeight: "900" as unknown as "400",
+      }).fontWeight,
+    ).toBe("400");
+    expect(
+      normalizeDesignerVariables({
+        fontWeight: "300",
+      }).fontWeight,
+    ).toBe("300");
+
+    const css = generateCSS(normalizeDesignerVariables({ fontWeight: "300" }));
+    expect(css).toContain("--wemd-font-weight: 300;");
+    expect(css).toMatch(
+      /#wemd\s*\{[\s\S]*font-weight:\s*var\(--wemd-font-weight\);/,
+    );
+    expect(css).toMatch(
+      /#wemd p\s*\{[\s\S]*font-weight:\s*var\(--wemd-font-weight\);/,
+    );
+    expect(css).toMatch(
+      /#wemd li\s*\{[\s\S]*font-weight:\s*var\(--wemd-font-weight\);/,
+    );
+    expect(css).toMatch(
+      /#wemd li section\s*\{\s*font-weight:\s*var\(--wemd-font-weight\);\s*\}/,
+    );
+    expect(css).toMatch(
+      /#wemd blockquote p,[\s\S]*#wemd \.multiquote-3 p\s*\{[\s\S]*font-weight:\s*var\(--wemd-font-weight\);/,
+    );
+    expect(css).toMatch(
+      /#wemd td\s*\{\s*font-weight:\s*var\(--wemd-font-weight\);\s*\}/,
+    );
+    // 不覆盖加粗与表头
+    expect(css).toMatch(/#wemd strong\s*\{[\s\S]*font-weight:\s*bold;/);
+    expect(css).toMatch(/#wemd th\s*\{[\s\S]*font-weight:\s*bold;/);
+  });
 });

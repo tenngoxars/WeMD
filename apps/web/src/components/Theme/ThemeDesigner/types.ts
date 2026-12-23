@@ -16,12 +16,18 @@ export interface HeadingStyle {
 }
 
 /**
+ * 正文字重档位
+ */
+export type BodyFontWeight = "300" | "400" | "500";
+
+/**
  * 可视化设计器变量
  */
 export interface DesignerVariables {
   // 全局
   fontFamily: string;
   fontSize: string;
+  fontWeight?: BodyFontWeight;
   primaryColor: string;
   lineHeight: string;
   pagePadding: number;

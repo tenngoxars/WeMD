@@ -30,6 +30,7 @@ export function generateComponents(
   color: var(--wemd-quote-text-color); 
   margin: 0 !important;
   font-size: var(--wemd-quote-font-size);
+  font-weight: var(--wemd-font-weight);
   line-height: var(--wemd-quote-line-height);
   ${v.quoteTextCentered ? "text-align: center !important;" : ""}
 }
@@ -171,6 +172,10 @@ ${getCodeThemeCSS(v.codeTheme)}
   padding: 8px 12px;
   text-align: left;
   min-width: 85px;
+}
+
+#wemd td {
+  font-weight: var(--wemd-font-weight);
 }
 
 ${

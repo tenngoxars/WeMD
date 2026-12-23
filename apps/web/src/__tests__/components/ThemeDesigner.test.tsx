@@ -153,4 +153,46 @@ describe("ThemeDesigner", () => {
         .paragraphMargin,
     ).toBe(18);
   });
+
+  it("支持在正文细节中切换正文字重（300/400/500）并展示跨端兼容提示", () => {
+    const onCSSChange = vi.fn();
+    const onVariablesChange = vi.fn();
+    render(
+      <ThemeDesigner
+        onCSSChange={onCSSChange}
+        onVariablesChange={onVariablesChange}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /正文细节/ }));
+
+    const lightBtn = screen.getByRole("button", { name: "偏细（300）" });
+    const regularBtn = screen.getByRole("button", { name: "常规（400）" });
+    const mediumBtn = screen.getByRole("button", { name: "偏粗（500）" });
+
+    expect(regularBtn).toHaveAttribute("aria-pressed", "true");
+    expect(
+      screen.getByText(/iOS 苹方效果明显.*可能回退为常规字重/),
+    ).toBeInTheDocument();
+
+    fireEvent.click(lightBtn);
+    expect(lightBtn).toHaveAttribute("aria-pressed", "true");
+    expect(
+      (onVariablesChange.mock.calls.at(-1)?.[0] as DesignerVariables)
+        .fontWeight,
+    ).toBe("300");
+    expect(onCSSChange.mock.calls.at(-1)?.[0]).toContain(
+      "--wemd-font-weight: 300;",
+    );
+
+    fireEvent.click(mediumBtn);
+    expect(mediumBtn).toHaveAttribute("aria-pressed", "true");
+    expect(
+      (onVariablesChange.mock.calls.at(-1)?.[0] as DesignerVariables)
+        .fontWeight,
+    ).toBe("500");
+    expect(onCSSChange.mock.calls.at(-1)?.[0]).toContain(
+      "--wemd-font-weight: 500;",
+    );
+  });
 });

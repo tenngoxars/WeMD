@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import type {
+  BodyFontWeight,
   DesignerInspectTarget,
   DesignerSectionId,
   DesignerVariables,
@@ -17,6 +18,7 @@ import { DesignerPrimaryColorContext } from "./designerContext";
 import "../ThemeDesigner.css";
 
 export type {
+  BodyFontWeight,
   DesignerVariables,
   HeadingStyle,
   DesignerSectionId,

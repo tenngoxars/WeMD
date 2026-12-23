@@ -1,5 +1,5 @@
 // 可视化主题设计器 - 默认值、规范化与分区重置
-import type { DesignerVariables } from "./types";
+import type { BodyFontWeight, DesignerVariables } from "./types";
 import {
   fontFamilyOptions,
   fontSizeOptions,
@@ -8,6 +8,21 @@ import {
   headingSizePresets,
 } from "../../../config/styleOptions";
 
+const VALID_BODY_FONT_WEIGHTS = new Set<BodyFontWeight>(["300", "400", "500"]);
+
+/**
+ * 归一化正文字重，旧主题缺失或非预设值统一回退 400
+ */
+export function normalizeBodyFontWeight(value: unknown): BodyFontWeight {
+  if (typeof value === "string" || typeof value === "number") {
+    const normalized = String(value).trim();
+    if (VALID_BODY_FONT_WEIGHTS.has(normalized as BodyFontWeight)) {
+      return normalized as BodyFontWeight;
+    }
+  }
+  return "400";
+}
+
 /**
  * 设计器变量默认值
  */
@@ -15,6 +30,7 @@ export const defaultVariables: DesignerVariables = {
   // 全局
   fontFamily: fontFamilyOptions[0].value,
   fontSize: fontSizeOptions[2].value,
+  fontWeight: "400",
   primaryColor: primaryColorOptions[0].value,
   lineHeight: lineHeightOptions[2].value,
   pagePadding: 8,
@@ -157,6 +173,7 @@ export function normalizeDesignerVariables(
   return {
     ...defaultVariables,
     ...variables,
+    fontWeight: normalizeBodyFontWeight(variables?.fontWeight),
     underlineStyle:
       variables?.underlineStyle || defaultVariables.underlineStyle,
     underlineColor:

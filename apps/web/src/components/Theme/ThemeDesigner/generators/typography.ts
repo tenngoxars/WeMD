@@ -22,6 +22,7 @@ export function generateTypography(
   return `#wemd p {
   font-family: ${safeFontFamily};
   font-size: var(--wemd-font-size);
+  font-weight: var(--wemd-font-weight);
   line-height: var(--wemd-line-height);
   margin: var(--wemd-paragraph-margin) 0;
   padding: var(--wemd-paragraph-padding) 0;
@@ -32,9 +33,15 @@ export function generateTypography(
 
 #wemd li {
   font-family: ${safeFontFamily};
+  font-weight: var(--wemd-font-weight);
   margin: var(--wemd-list-spacing) 0;
   line-height: var(--wemd-line-height);
   letter-spacing: var(--wemd-letter-spacing);
+}
+
+/* 列表项正文包在 li > section 中，显式写入以覆盖 basicTheme 的 500 并在复制时直接内联 */
+#wemd li section {
+  font-weight: var(--wemd-font-weight);
 }
 
 #wemd h1 .content {
