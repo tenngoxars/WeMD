@@ -1,6 +1,8 @@
 import { useEffect, useRef } from "react";
+import toast from "react-hot-toast";
 import type { StorageAdapter } from "../storage/StorageAdapter";
 import type { StorageType } from "../storage/types";
+import { useEditorStore } from "../store/editorStore";
 import { useFileStore } from "../store/fileStore";
 import { useThemeStore } from "../store/themeStore";
 import {
@@ -20,6 +22,7 @@ interface UseFileSystemEffectsParams {
   adapter: StorageAdapter | null;
   storageReady: boolean;
   storageType: StorageType;
+  workspacePath?: string | null;
   currentFile: ReturnType<typeof useFileStore.getState>["currentFile"];
   markdown: string;
   theme: string;
@@ -35,6 +38,10 @@ interface UseFileSystemEffectsParams {
   ) => Promise<void>;
   createFile: (folderPath?: string) => Promise<void>;
   saveFile: (showToast?: boolean) => Promise<void>;
+  persistActiveFile?: (
+    showToast?: boolean,
+    ensureCurrent?: boolean,
+  ) => Promise<boolean>;
   selectWorkspace: () => Promise<void>;
   setCurrentFile: ReturnType<typeof useFileStore.getState>["setCurrentFile"];
   setMarkdown: (value: string) => void;
@@ -68,6 +75,7 @@ export function useFileSystemEffects({
   adapter,
   storageReady,
   storageType,
+  workspacePath = null,
   currentFile,
   markdown,
   theme,
@@ -81,6 +89,7 @@ export function useFileSystemEffects({
   openFile,
   createFile,
   saveFile,
+  persistActiveFile,
   selectWorkspace,
   setCurrentFile,
   setMarkdown,
@@ -91,8 +100,10 @@ export function useFileSystemEffects({
 }: UseFileSystemEffectsParams) {
   const createFileRef = useRef(createFile);
   const saveFileRef = useRef(saveFile);
+  const persistActiveFileRef = useRef(persistActiveFile);
   const selectWorkspaceRef = useRef(selectWorkspace);
   const refreshFilesRef = useRef(refreshFiles);
+  const workspacePathRef = useRef(workspacePath);
   const focusRefreshTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -104,12 +115,20 @@ export function useFileSystemEffects({
   }, [saveFile]);
 
   useEffect(() => {
+    persistActiveFileRef.current = persistActiveFile;
+  }, [persistActiveFile]);
+
+  useEffect(() => {
     selectWorkspaceRef.current = selectWorkspace;
   }, [selectWorkspace]);
 
   useEffect(() => {
     refreshFilesRef.current = refreshFiles;
   }, [refreshFiles]);
+
+  useEffect(() => {
+    workspacePathRef.current = workspacePath;
+  }, [workspacePath]);
 
   useEffect(() => {
     if (!enabled) return;
@@ -227,10 +246,79 @@ export function useFileSystemEffects({
     };
   }, [enabled, desktop, adapter, storageReady, storageType, isLoading]);
 
+  // 桌面端关窗前守卫：存在未保存改动或未建档非空草稿时先落盘再放行关闭
+  useEffect(() => {
+    if (!enabled || !desktop) return;
+    const onCloseRequested = (
+      desktop as DesktopFsBridge & {
+        window?: {
+          onCloseRequested?: (
+            callback: () => Promise<boolean> | boolean,
+          ) => () => void;
+        };
+      }
+    ).window?.onCloseRequested;
+    if (!onCloseRequested) return;
+
+    return onCloseRequested(async () => {
+      const storeState = useFileStore.getState();
+      const activeWorkspace =
+        storeState.workspacePath !== undefined
+          ? storeState.workspacePath
+          : workspacePathRef.current;
+      if (!activeWorkspace) return true;
+
+      const { currentFile: activeFile, isDirty: dirty } = storeState;
+      const { markdown: currentMarkdown } = useEditorStore.getState();
+      const hasUnsavedDraft = !activeFile && currentMarkdown.trim().length > 0;
+      if (!dirty && !hasUnsavedDraft && !activeFile) {
+        return true;
+      }
+
+      if (!persistActiveFileRef.current) return true;
+      const saved = await persistActiveFileRef.current(false, true);
+      if (!saved) {
+        toast.error("未能保存当前文章，已取消关闭窗口");
+        return false;
+      }
+      return true;
+    });
+  }, [enabled, desktop]);
+
   useEffect(() => {
     if (!enabled) return;
-    if (!currentFile || !markdown) return;
-    if (isRestoring) return;
+    if (isRestoring || isLoading) return;
+
+    const isFileWorkspaceReady = Boolean(
+      desktop
+        ? workspacePath
+        : adapter && storageReady && storageType === "filesystem",
+    );
+    if (!isFileWorkspaceReady) return;
+
+    if (!currentFile) {
+      if (markdown.trim().length === 0) {
+        if (isDirty) setIsDirty(false);
+        return;
+      }
+      if (!isDirty) {
+        setIsDirty(true);
+        return;
+      }
+      const timer = setTimeout(() => {
+        const state = useFileStore.getState();
+        if (
+          state.isDirty &&
+          !state.isRestoring &&
+          !state.isLoading &&
+          !state.currentFile &&
+          useEditorStore.getState().markdown.trim().length > 0
+        ) {
+          void saveFileRef.current();
+        }
+      }, 3000);
+      return () => clearTimeout(timer);
+    }
 
     const { themeId: currentTheme, themeName: currentThemeName } =
       useThemeStore.getState();
@@ -242,7 +330,10 @@ export function useFileSystemEffects({
     });
 
     if (fullContent !== lastSavedContent) {
-      setIsDirty(true);
+      if (!isDirty) setIsDirty(true);
+    } else if (isDirty) {
+      setIsDirty(false);
+      return;
     }
     if (!isDirty) return;
 
@@ -250,7 +341,7 @@ export function useFileSystemEffects({
       const currentIsRestoring = useFileStore.getState().isRestoring;
       const currentIsDirty = useFileStore.getState().isDirty;
       if (currentIsDirty && !currentIsRestoring) {
-        void saveFile();
+        void saveFileRef.current();
       }
     }, 3000);
 
@@ -261,8 +352,13 @@ export function useFileSystemEffects({
     theme,
     themeName,
     currentFile,
-    saveFile,
+    desktop,
+    adapter,
+    storageReady,
+    storageType,
+    workspacePath,
     isRestoring,
+    isLoading,
     isDirty,
     lastSavedContent,
     enabled,

@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { Check, ChevronDown, RefreshCw } from "lucide-react";
 
 import { AiRequestError, fetchModels } from "../../services/ai/aiClient";
-import type { AiConfig } from "../../services/ai/aiConfig";
+import { validateBaseUrl, type AiConfig } from "../../services/ai/aiConfig";
 import { PixelLoader } from "../common";
 import { computeDropdownBox, type DropdownBox } from "./dropdownBox";
 
@@ -16,12 +16,14 @@ type ListState =
 interface AiModelFieldProps {
   config: AiConfig;
   onChange: (model: string) => void;
+  onResolvedBaseUrl?: (baseUrl: string) => void;
   placeholder: string;
 }
 
 export function AiModelField({
   config,
   onChange,
+  onResolvedBaseUrl,
   placeholder,
 }: AiModelFieldProps) {
   const [open, setOpen] = useState(false);
@@ -32,9 +34,18 @@ export function AiModelField({
   const [box, setBox] = useState<DropdownBox | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  // 自动补全 /v1 写回 baseUrl 时跳过一次重置，避免刚拉到的列表被清空关窗
+  const autoResolvedBaseUrlRef = useRef<string | null>(null);
 
   // 换服务商或换 Key 后，上一次拉到的列表就不适用了
   useEffect(() => {
+    if (
+      autoResolvedBaseUrlRef.current !== null &&
+      config.baseUrl === autoResolvedBaseUrlRef.current
+    ) {
+      autoResolvedBaseUrlRef.current = null;
+      return;
+    }
     setList({ name: "idle" });
     setOpen(false);
   }, [config.provider, config.baseUrl, config.apiKey]);
@@ -92,13 +103,26 @@ export function AiModelField({
   }, [open]);
 
   const load = async () => {
+    const baseUrlError = validateBaseUrl(config.baseUrl);
+    if (baseUrlError) {
+      setList({ name: "error", message: baseUrlError });
+      return;
+    }
+
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
     setList({ name: "loading" });
 
     try {
-      const models = await fetchModels({ config, signal: controller.signal });
+      const models = await fetchModels({
+        config,
+        signal: controller.signal,
+        onResolvedBaseUrl: (resolved) => {
+          autoResolvedBaseUrlRef.current = resolved;
+          onResolvedBaseUrl?.(resolved);
+        },
+      });
       if (controller.signal.aborted) return;
       setList({ name: "ready", models });
     } catch (error) {
@@ -106,9 +130,7 @@ export function AiModelField({
       setList({
         name: "error",
         message:
-          error instanceof AiRequestError
-            ? error.message
-            : "拉取模型列表失败，可直接手动填写模型名",
+          error instanceof AiRequestError ? error.message : "拉取模型列表失败",
       });
     }
   };
@@ -174,6 +196,9 @@ export function AiModelField({
               {list.name === "error" && (
                 <div className="ai-model-status is-error">
                   <p>{list.message}</p>
+                  <p className="ai-model-manual-hint">
+                    也可直接手动输入模型名称
+                  </p>
                   <button
                     type="button"
                     className="ai-model-retry"

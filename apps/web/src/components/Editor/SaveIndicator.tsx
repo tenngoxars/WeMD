@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { platform } from "../../lib/platformAdapter";
+import { useStorageContext } from "../../storage/StorageContext";
 import { useFileStore } from "../../store/fileStore";
 import { useEditorStore } from "../../store/editorStore";
 
@@ -24,13 +26,14 @@ function formatRelativeTime(date: Date | null): string {
 }
 
 export function SaveIndicator() {
+  const { type: storageType } = useStorageContext();
   // 文件系统模式的状态
   const fileSavedAt = useFileStore((state) => state.lastSavedAt);
   const fileIsDirty = useFileStore((state) => state.isDirty);
   const fileIsSaving = useFileStore((state) => state.isSaving);
   const currentFile = useFileStore((state) => state.currentFile);
 
-  // 通用编辑器状态（用于非文件模式）
+  // 通用编辑器状态（仅用于 Web IndexedDB 模式）
   const editorSavedAt = useEditorStore((state) => state.lastAutoSavedAt);
   const editorIsEditing = useEditorStore((state) => state.isEditing);
   const setLastAutoSavedAt = useEditorStore(
@@ -40,15 +43,18 @@ export function SaveIndicator() {
 
   const [displayText, setDisplayText] = useState("");
 
-  // 判断是否处于文件系统模式
-  const isFileMode = !!currentFile;
+  // 桌面端与 Web 本地文件夹模式均属于文件模式；即使尚未打开文件也不得回退到假自动保存提示
+  const isFileMode =
+    platform.isDesktop || storageType === "filesystem" || Boolean(currentFile);
+  const isUnboundFileDraft = isFileMode && !currentFile;
+  const hasDraftContent = markdown.trim().length > 0;
 
   // 选择使用哪个时间戳
   const lastSavedAt = isFileMode ? fileSavedAt : editorSavedAt;
   const isDirty = isFileMode ? fileIsDirty : editorIsEditing;
   const isSaving = isFileMode ? fileIsSaving : false;
 
-  // 非文件模式：内容变化后 2 秒标记为"已保存"
+  // 非文件模式（Web IndexedDB）：内容变化后 2 秒标记为"已保存"
   useEffect(() => {
     if (isFileMode) return;
     if (!editorIsEditing) return;
@@ -75,9 +81,17 @@ export function SaveIndicator() {
     return () => clearInterval(timer);
   }, [lastSavedAt]);
 
-  // 状态优先级：保存中 > 编辑中 > 已保存时间 > 就绪
+  // 状态优先级：保存中 > 文件模式未建档 > 编辑中 > 已保存时间 > 就绪
   if (isSaving) {
     return <span className="save-indicator saving">保存中...</span>;
+  }
+
+  if (isUnboundFileDraft) {
+    return hasDraftContent ? (
+      <span className="save-indicator unsaved">未保存（草稿）</span>
+    ) : (
+      <span className="save-indicator ready">未新建文章</span>
+    );
   }
 
   if (isDirty) {

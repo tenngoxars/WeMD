@@ -1,35 +1,45 @@
 // OpenAI 兼容 chat completions 流式客户端
-// 预设端点均放行浏览器直连，故不经后端代理；自建/中转端点常缺 CORS 头，需单独识别
+// Web 端浏览器直连；桌面端优先经 Tauri 受控代理转发以绕过 CORS 限制
 
 import {
   buildProviderExtras,
   type AiConfig,
-  type AiProviderId,
   resolveChatCompletionsUrl,
 } from "./aiConfig";
+import {
+  appendV1Path,
+  hasInvalidHeaderValue,
+  isBareOriginUrl,
+  resolveModelsUrl,
+  sanitizeApiKey,
+  validateBaseUrl,
+} from "./aiEndpoints";
+import {
+  FETCH_MODELS_TIMEOUT_MS,
+  fetchModels,
+  isChatModel,
+  type FetchModelsOptions,
+} from "./aiModels";
+import {
+  AiRequestError,
+  describeHttpFailure,
+  describeNetworkFailure,
+  getResponseContentType,
+  isAbortError,
+  isHtmlContent,
+  resolveAiFetch,
+  type AiErrorKind,
+} from "./aiTransport";
 
-export type AiErrorKind =
-  | "offline"
-  | "network"
-  | "auth"
-  | "rate_limit"
-  | "bad_request"
-  | "server"
-  | "aborted"
-  | "timeout"
-  | "malformed";
-
-export class AiRequestError extends Error {
-  readonly kind: AiErrorKind;
-  readonly status?: number;
-
-  constructor(kind: AiErrorKind, message: string, status?: number) {
-    super(message);
-    this.name = "AiRequestError";
-    this.kind = kind;
-    this.status = status;
-  }
-}
+export {
+  AiRequestError,
+  FETCH_MODELS_TIMEOUT_MS,
+  fetchModels,
+  isChatModel,
+  resolveModelsUrl,
+  type AiErrorKind,
+  type FetchModelsOptions,
+};
 
 export interface AiMessage {
   role: "system" | "user";
@@ -44,6 +54,8 @@ export interface StreamChatOptions {
   onDelta?: (delta: string) => void;
   /** 推理模型的思考增量，仅用于展示进度，不计入结果 */
   onReasoning?: (delta: string) => void;
+  /** 当无路径根域名自动回退到 /v1 成功时通知调用方同步修正 Base URL */
+  onResolvedBaseUrl?: (baseUrl: string) => void;
   fetchImpl?: typeof fetch;
 }
 
@@ -51,72 +63,6 @@ const DEFAULT_TEMPERATURE = 0.3;
 
 // 首个分片迟迟不来通常不是"慢"，而是连接挂住或服务商没按流式返回
 const STREAM_STALL_MS = 45000;
-
-function isAbortError(error: unknown): boolean {
-  return (
-    error instanceof DOMException &&
-    (error.name === "AbortError" || error.code === DOMException.ABORT_ERR)
-  );
-}
-
-function describeHttpFailure(status: number, body: string): AiRequestError {
-  const detail = extractErrorMessage(body);
-  const suffix = detail ? `（${detail}）` : "";
-
-  if (status === 401 || status === 403) {
-    return new AiRequestError(
-      "auth",
-      `API Key 无效或没有权限，请在「AI 优化」设置中更新${suffix}`,
-      status,
-    );
-  }
-  if (status === 429) {
-    return new AiRequestError(
-      "rate_limit",
-      `请求过于频繁或额度不足，请稍后重试，并确认服务商账户余额${suffix}`,
-      status,
-    );
-  }
-  if (status >= 500) {
-    return new AiRequestError(
-      "server",
-      `模型服务暂时不可用（HTTP ${status}），请稍后重试${suffix}`,
-      status,
-    );
-  }
-  return new AiRequestError(
-    "bad_request",
-    `请求被拒绝（HTTP ${status}），通常是模型名称不正确，请在「AI 优化」设置中确认${suffix}`,
-    status,
-  );
-}
-
-function extractErrorMessage(body: string): string {
-  if (!body) return "";
-  try {
-    const parsed = JSON.parse(body) as {
-      error?: { message?: string };
-      message?: string;
-    };
-    return parsed.error?.message ?? parsed.message ?? "";
-  } catch {
-    return body.slice(0, 120);
-  }
-}
-
-// TypeError 无 status：可能断网，也可能端点未开 CORS，两者下一步动作不同
-function describeNetworkFailure(): AiRequestError {
-  if (typeof navigator !== "undefined" && navigator.onLine === false) {
-    return new AiRequestError(
-      "offline",
-      "当前网络不可用，请检查网络连接后重试",
-    );
-  }
-  return new AiRequestError(
-    "network",
-    "无法连接到模型服务。请确认 Base URL 填写正确；若使用自建或中转接口，还需该接口允许浏览器跨域调用（CORS）",
-  );
-}
 
 function describeStall(): AiRequestError {
   return new AiRequestError(
@@ -166,144 +112,11 @@ function parseStreamLine(line: string): StreamDelta | null {
   }
 }
 
-export function resolveModelsUrl(baseUrl: string): string {
-  const trimmed = baseUrl.trim().replace(/\/+$/, "");
-  return `${trimmed.replace(/\/chat\/completions$/, "")}/models`;
-}
-
-// 名字兜底：不提供 output_modalities 的服务商只能按 id 判断
-const NON_CHAT_TOKENS = [
-  // 向量与重排
-  "embed",
-  "embedding",
-  "embeddings",
-  "bge",
-  "gte",
-  "m3e",
-  "rerank",
-  "reranker",
-  // 语音
-  "whisper",
-  "tts",
-  "asr",
-  "audio",
-  "speech",
-  "voice",
-  "sensevoice",
-  "cosyvoice",
-  "funasr",
-  "paraformer",
-  // 图像与视频
-  "image",
-  "ocr",
-  "dall-?e",
-  "flux",
-  "kolors",
-  "stable-?diffusion",
-  "sdxl",
-  "video",
-  // 其他非对话用途
-  "moderation",
-  "guard",
-  // 翻译专用：只收 user 消息且必须带 translation_options，接不住写作请求
-  "qwen-mt",
-];
-
-// 点号也算分隔符：FLUX.1-schnell、FLUX.2-dev 这类名字的类型词后面紧跟版本点号
-const NON_CHAT_PATTERN = new RegExp(
-  `(^|[-/_.])(${NON_CHAT_TOKENS.join("|")})([-/_.]|$)`,
-  "i",
-);
-
-/**
- * 先补上分隔符再按整段匹配：SenseVoiceSmall、OCR2_0 这类驼峰与版本号后缀
- * 不补分隔符就匹配不到，直接用子串匹配又会误伤正常名字。
- */
-function normalizeModelId(id: string): string {
-  return id
-    .replace(/([a-z0-9])([A-Z])/g, "$1-$2")
-    .replace(/([A-Za-z])(\d)/g, "$1-$2");
-}
-
-export function isChatModel(item: {
-  id?: unknown;
-  architecture?: { output_modalities?: unknown };
-}): boolean {
-  const id = typeof item?.id === "string" ? item.id : "";
-  if (!id) return false;
-
-  // 有声明就以声明为准：输出恰好只有 text 才是对话模型
-  const modalities = item.architecture?.output_modalities;
-  if (Array.isArray(modalities)) {
-    return modalities.length === 1 && modalities[0] === "text";
-  }
-
-  return !NON_CHAT_PATTERN.test(normalizeModelId(id));
-}
-
-export interface FetchModelsOptions {
-  config: AiConfig;
-  signal?: AbortSignal;
-  fetchImpl?: typeof fetch;
-}
-
-// 这两家的 /models 默认混有生图、语音、视频等模型，用各自官方的类型参数只取对话模型；
-// 其余服务商列表本就只有对话模型，或已声明 output_modalities，再由 isChatModel 兜底
-const CHAT_MODELS_QUERY: Partial<Record<AiProviderId, string>> = {
-  siliconflow: "?sub_type=chat",
-  moark: "?type=text2text",
-};
-
-// 不是所有兼容端点都实现了 /models，失败沿用同一套分类，由调用方决定要不要提示
-export async function fetchModels(
-  options: FetchModelsOptions,
-): Promise<string[]> {
-  const { config, signal, fetchImpl = fetch } = options;
-
-  let response: Response;
-  try {
-    const query = CHAT_MODELS_QUERY[config.provider] ?? "";
-    response = await fetchImpl(resolveModelsUrl(config.baseUrl) + query, {
-      method: "GET",
-      headers: { Authorization: `Bearer ${config.apiKey}` },
-      signal,
-    });
-  } catch (error) {
-    if (isAbortError(error)) throw new AiRequestError("aborted", "已取消");
-    throw describeNetworkFailure();
-  }
-
-  if (!response.ok) {
-    let body = "";
-    try {
-      body = await response.text();
-    } catch {
-      body = "";
-    }
-    throw describeHttpFailure(response.status, body);
-  }
-
-  let payload: {
-    data?: { id?: unknown; architecture?: { output_modalities?: unknown } }[];
-  };
-  try {
-    payload = (await response.json()) as typeof payload;
-  } catch {
-    throw new AiRequestError("malformed", "模型列表格式无法解析");
-  }
-
-  const ids = (payload.data ?? [])
-    .filter(isChatModel)
-    .map((item) => (typeof item?.id === "string" ? item.id : ""))
-    .filter(Boolean);
-
-  return [...new Set(ids)].sort((a, b) => a.localeCompare(b));
-}
-
 export interface TestConnectionOptions {
   config: AiConfig;
   signal?: AbortSignal;
   fetchImpl?: typeof fetch;
+  onResolvedBaseUrl?: (baseUrl: string) => void;
 }
 
 export interface ConnectionProbe {
@@ -322,7 +135,7 @@ export const SLOW_FIRST_TOKEN_MS = 8000;
 export async function testConnection(
   options: TestConnectionOptions,
 ): Promise<ConnectionProbe> {
-  const { config, signal, fetchImpl = fetch } = options;
+  const { config, signal, fetchImpl, onResolvedBaseUrl } = options;
   const startedAt = Date.now();
 
   const messages: AiMessage[] = [{ role: "user", content: "回答一个字：好" }];
@@ -333,6 +146,7 @@ export async function testConnection(
     messages,
     signal,
     fetchImpl,
+    onResolvedBaseUrl,
     temperature: 0,
     onDelta: () => {
       if (!firstTokenMs) firstTokenMs = Date.now() - startedAt;
@@ -340,6 +154,14 @@ export async function testConnection(
   });
 
   return { firstTokenMs: firstTokenMs || Date.now() - startedAt };
+}
+
+function shouldFallbackChatToV1(response: Response): boolean {
+  if (response.status === 404 || response.status === 405) return true;
+  if (response.ok && isHtmlContent("", getResponseContentType(response))) {
+    return true;
+  }
+  return false;
 }
 
 export async function streamChatCompletion(
@@ -352,43 +174,96 @@ export async function streamChatCompletion(
     temperature = DEFAULT_TEMPERATURE,
     onDelta,
     onReasoning,
-    fetchImpl = fetch,
+    onResolvedBaseUrl,
+    fetchImpl,
   } = options;
 
-  const url = resolveChatCompletionsUrl(config.baseUrl);
-
-  let response: Response;
-  try {
-    response = await fetchImpl(url, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${config.apiKey}`,
-      },
-      body: JSON.stringify({
-        model: config.model,
-        messages,
-        temperature,
-        stream: true,
-        ...buildProviderExtras(config),
-      }),
-      signal,
-    });
-  } catch (error) {
-    if (isAbortError(error)) {
-      throw new AiRequestError("aborted", "已取消");
-    }
-    throw describeNetworkFailure();
+  const baseUrlError = validateBaseUrl(config.baseUrl);
+  if (baseUrlError) {
+    throw new AiRequestError("bad_request", baseUrlError);
   }
 
+  const apiKey = sanitizeApiKey(config.apiKey);
+  if (apiKey && hasInvalidHeaderValue(apiKey)) {
+    throw new AiRequestError(
+      "auth",
+      "API Key 包含非法字符或换行，请重新复制粘贴",
+    );
+  }
+
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+  };
+  if (apiKey) {
+    headers.Authorization = `Bearer ${apiKey}`;
+  }
+
+  const bodyPayload = JSON.stringify({
+    model: config.model.trim(),
+    messages,
+    temperature,
+    stream: true,
+    ...buildProviderExtras(config),
+  });
+
+  const transport = resolveAiFetch(fetchImpl);
+  const sendRequest = async (url: string): Promise<Response> => {
+    try {
+      return await transport.fetch(url, {
+        method: "POST",
+        headers,
+        body: bodyPayload,
+        signal,
+      });
+    } catch (error) {
+      if (isAbortError(error)) {
+        throw new AiRequestError("aborted", "已取消");
+      }
+      throw describeNetworkFailure(error, transport.isDesktopProxy);
+    }
+  };
+
+  let response = await sendRequest(resolveChatCompletionsUrl(config.baseUrl));
+
+  if (shouldFallbackChatToV1(response) && isBareOriginUrl(config.baseUrl)) {
+    const v1BaseUrl = appendV1Path(config.baseUrl);
+    const fallbackResponse = await sendRequest(
+      resolveChatCompletionsUrl(v1BaseUrl),
+    );
+    const useFallback =
+      (fallbackResponse.ok &&
+        !isHtmlContent("", getResponseContentType(fallbackResponse))) ||
+      fallbackResponse.status === 401 ||
+      fallbackResponse.status === 403 ||
+      fallbackResponse.status === 429;
+    if (useFallback) {
+      if (fallbackResponse.ok) {
+        onResolvedBaseUrl?.(v1BaseUrl);
+      }
+      void response.body?.cancel?.().catch(() => {});
+      response = fallbackResponse;
+    } else {
+      void fallbackResponse.body?.cancel?.().catch(() => {});
+    }
+  }
+
+  const contentType = getResponseContentType(response);
   if (!response.ok) {
     let body = "";
     try {
-      body = await response.text();
+      body = typeof response.text === "function" ? await response.text() : "";
     } catch {
       body = "";
     }
-    throw describeHttpFailure(response.status, body);
+    throw describeHttpFailure(response.status, body, contentType);
+  }
+
+  if (isHtmlContent("", contentType)) {
+    void response.body?.cancel?.().catch(() => {});
+    throw new AiRequestError(
+      "malformed",
+      "接口返回了网页而非流式内容，请检查 Base URL 是否缺少 /v1",
+    );
   }
 
   if (!response.body) {
@@ -445,7 +320,7 @@ export async function streamChatCompletion(
     if (isAbortError(error)) {
       throw new AiRequestError("aborted", "已取消");
     }
-    throw describeNetworkFailure();
+    throw describeNetworkFailure(error, transport.isDesktopProxy);
   } finally {
     clearTimeout(stallTimer);
     reader.releaseLock?.();

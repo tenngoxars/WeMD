@@ -39,8 +39,37 @@
   const emit = (channel, data) => listeners[channel]?.forEach((handler) => handler(data));
   const FS_CHANNELS = ["file:refresh", "menu:new-file", "menu:save", "menu:switch-workspace"];
   const UPDATE_CHANNELS = ["update:available", "update:upToDate", "update:error"];
+  const CLOSE_CHANNEL = "window:close-requested";
   // 文件监听（watcher.rs）与 macOS 菜单（menu.rs）由 Rust 发出
   FS_CHANNELS.forEach((channel) => window.__TAURI__.event.listen(channel, () => emit(channel)));
+
+  // 页面重载或首次启动先复位关窗守卫，避免前端异常时窗口无法关闭
+  void invoke("window_set_close_guard", { enabled: false }).catch(() => {});
+  let closeInFlight = false;
+  const syncCloseGuard = () => {
+    const enabled = (listeners[CLOSE_CHANNEL]?.size ?? 0) > 0;
+    void invoke("window_set_close_guard", { enabled }).catch(() => {});
+  };
+  window.__TAURI__.event.listen(CLOSE_CHANNEL, async () => {
+    if (closeInFlight) return;
+    const handlers = Array.from(listeners[CLOSE_CHANNEL] ?? []);
+    if (!handlers.length) {
+      await invoke("window_confirm_close").catch(() => {});
+      return;
+    }
+    closeInFlight = true;
+    try {
+      for (const handler of handlers) {
+        const canClose = await handler();
+        if (canClose === false) return;
+      }
+      await invoke("window_confirm_close");
+    } catch (error) {
+      console.error("[WeMD] 关闭窗口前保存失败", error);
+    } finally {
+      closeInFlight = false;
+    }
+  });
 
   // 检查更新，对齐 apps/electron/src/updater.ts；请求经 Rust 发出，地址在 capabilities/default.json 放行
   const RELEASES_URL = "https://github.com/tenngoxars/WeMD/releases";
@@ -95,6 +124,134 @@
     setTimeout(() => checkForUpdates(false), 3000);
   }
 
+  // 受控 AI HTTP 代理：支持普通请求与 SSE 流式分片，并通过 AbortSignal / reader.cancel 取消底层 Rust 请求
+  let aiRequestSeq = 0;
+  const normalizeHeaders = (raw) => {
+    const out = {};
+    if (!raw) return out;
+    if (raw instanceof Headers) {
+      raw.forEach((value, key) => { out[key] = value; });
+      return out;
+    }
+    if (Array.isArray(raw)) {
+      raw.forEach(([key, value]) => { out[String(key)] = String(value); });
+      return out;
+    }
+    Object.entries(raw).forEach(([key, value]) => {
+      if (value != null) out[key] = String(value);
+    });
+    return out;
+  };
+  const aiFetch = (input, init = {}) => {
+    const signal = init.signal;
+    if (signal?.aborted) {
+      return Promise.reject(new DOMException("Aborted", "AbortError"));
+    }
+    const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    const method = (init.method ?? "GET").toUpperCase();
+    const headers = normalizeHeaders(init.headers);
+    const body = typeof init.body === "string" ? init.body : undefined;
+    const requestId = `ai-${Date.now()}-${++aiRequestSeq}`;
+    const encoder = new TextEncoder();
+
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      let closed = false;
+      let streamController = null;
+      const cleanup = () => signal?.removeEventListener("abort", onAbort);
+      const cancelRemote = () => void invoke("ai_http_cancel", { requestId }).catch(() => {});
+
+      const stream = new ReadableStream({
+        start(controller) { streamController = controller; },
+        cancel() {
+          closed = true;
+          cleanup();
+          cancelRemote();
+        },
+      });
+
+      const onAbort = () => {
+        const abortError = new DOMException("Aborted", "AbortError");
+        cleanup();
+        cancelRemote();
+        if (!settled) {
+          settled = true;
+          reject(abortError);
+        } else if (!closed) {
+          closed = true;
+          streamController?.error(abortError);
+        }
+      };
+      signal?.addEventListener("abort", onAbort, { once: true });
+
+      const channel = new window.__TAURI__.core.Channel();
+      channel.onmessage = (msg) => {
+        if (!msg || typeof msg !== "object") return;
+        if (msg.event === "meta") {
+          if (settled) return;
+          settled = true;
+          const status = msg.data?.status ?? 200;
+          const respHeaders = new Headers();
+          if (msg.data?.contentType) respHeaders.set("content-type", msg.data.contentType);
+          const nullBody = status === 204 || status === 205 || status === 304;
+          if (nullBody) {
+            closed = true;
+            cleanup();
+          }
+          resolve(new Response(nullBody ? null : stream, { status, headers: respHeaders }));
+          return;
+        }
+        if (msg.event === "chunk") {
+          if (!closed && msg.data?.text) {
+            streamController?.enqueue(encoder.encode(msg.data.text));
+          }
+          return;
+        }
+        if (msg.event === "done") {
+          cleanup();
+          if (!closed) {
+            closed = true;
+            streamController?.close();
+          }
+          if (!settled) {
+            settled = true;
+            reject(new Error("响应提前结束"));
+          }
+          return;
+        }
+        if (msg.event === "error") {
+          cleanup();
+          const detail = msg.data?.message || "网络请求失败";
+          const err = msg.data?.isTimeout
+            ? new DOMException(detail, "TimeoutError")
+            : new Error(detail);
+          if (!settled) {
+            settled = true;
+            reject(err);
+          } else if (!closed) {
+            closed = true;
+            streamController?.error(err);
+          }
+        }
+      };
+
+      invoke("ai_http_fetch", {
+        request: { requestId, url, method, headers, body },
+        onEvent: channel,
+      }).catch((error) => {
+        cleanup();
+        const err = error instanceof Error ? error : new Error(String(error));
+        if (!settled) {
+          settled = true;
+          reject(err);
+        } else if (!closed) {
+          closed = true;
+          streamController?.error(err);
+        }
+      });
+    });
+  };
+
   window.wemdDesktop = {
     platform,
     fs: {
@@ -130,6 +287,14 @@
       maximize: () => currentWindow().toggleMaximize(),
       close: () => currentWindow().close(),
       isMaximized: () => currentWindow().isMaximized(),
+      onCloseRequested: (callback) => {
+        const handler = on(CLOSE_CHANNEL, callback);
+        syncCloseGuard();
+        return () => {
+          listeners[CLOSE_CHANNEL]?.delete(handler);
+          syncCloseGuard();
+        };
+      },
     },
     update: {
       onUpdateAvailable: (callback) => on("update:available", callback),
@@ -157,6 +322,10 @@
     // 由 Rust 发出请求，不受跨域限制；可访问的地址由 capabilities/default.json 限定
     net: {
       fetch: (...args) => window.__TAURI__.http.fetch(...args),
+    },
+    // 受控 AI HTTP 代理：仅允许 http/https 与 GET/POST，不依赖 http:default 通配
+    ai: {
+      fetch: aiFetch,
     },
     // 跳过 v1.6.1 直接升级时提示一次迁移方法（migration.rs）
     migration: {

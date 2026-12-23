@@ -17,6 +17,7 @@ import {
   SLOW_FIRST_TOKEN_MS,
   testConnection,
 } from "../../services/ai/aiClient";
+import { platform } from "../../lib/platformAdapter";
 import { PixelLoader, Switch } from "../common";
 import { AiModelField } from "./AiModelField";
 import { AiProviderSelect } from "./AiProviderSelect";
@@ -81,19 +82,32 @@ export function AiSettings({ onClose }: AiSettingsProps) {
   };
 
   // 保存与测试成功共用：首次填全后直接可用，避免"填了 Key 但开关没开所以没反应"
-  const commit = () => {
-    const complete = isAiConfigComplete(draft);
-    const enabled = complete && (canToggle ? draft.enabled : true);
-    persist({ ...draft, enabled });
+  const commit = (source: AiConfig = draft) => {
+    const complete = isAiConfigComplete(source);
+    const enabled = complete && (canToggle ? source.enabled : true);
+    persist({ ...source, enabled });
     return complete;
+  };
+
+  const handleResolvedBaseUrl = (resolvedBaseUrl: string) => {
+    if (resolvedBaseUrl === draft.baseUrl) return;
+    setDraft((prev) => ({ ...prev, baseUrl: resolvedBaseUrl }));
+    toast.success("已自动补全 Base URL 路径 /v1");
   };
 
   const handleTest = async () => {
     setTest({ state: "testing" });
+    let effectiveConfig = draft;
     try {
-      const probe = await testConnection({ config: draft });
+      const probe = await testConnection({
+        config: draft,
+        onResolvedBaseUrl: (resolvedBaseUrl) => {
+          effectiveConfig = { ...effectiveConfig, baseUrl: resolvedBaseUrl };
+          handleResolvedBaseUrl(resolvedBaseUrl);
+        },
+      });
       // 连通即证明配置可用，立刻落盘，否则切走再切回来就丢了
-      commit();
+      commit(effectiveConfig);
       setTest({ state: "ok", firstTokenMs: probe.firstTokenMs });
     } catch (error) {
       setTest({
@@ -157,7 +171,11 @@ export function AiSettings({ onClose }: AiSettingsProps) {
             value={draft.baseUrl}
             onChange={(event) => update({ baseUrl: event.target.value })}
           />
-          <small>需为 OpenAI 兼容接口，且允许浏览器跨域调用</small>
+          <small>
+            {platform.isDesktop
+              ? "需为 OpenAI 兼容接口，通常以 /v1 结尾"
+              : "需为 OpenAI 兼容接口，通常以 /v1 结尾，且允许浏览器跨域调用"}
+          </small>
         </div>
       )}
 
@@ -196,6 +214,7 @@ export function AiSettings({ onClose }: AiSettingsProps) {
           config={draft}
           placeholder={preset.defaultModel || "模型名称"}
           onChange={(model) => update({ model })}
+          onResolvedBaseUrl={isCustom ? handleResolvedBaseUrl : undefined}
         />
         <small>可展开选择服务商支持的模型，也可直接手动填写</small>
       </div>

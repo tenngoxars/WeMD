@@ -3,7 +3,7 @@ import { useFileStore } from "../store/fileStore";
 import { useEditorStore } from "../store/editorStore";
 import { useThemeStore } from "../store/themeStore";
 import { useStorageContext } from "../storage/StorageContext";
-import type { FileItem } from "../store/fileTypes";
+import type { FileItem, TreeItem } from "../store/fileTypes";
 import toast from "react-hot-toast";
 import {
   applyMarkdownFileMeta,
@@ -73,24 +73,37 @@ export function useFileSystem(options: UseFileSystemOptions = {}) {
     fileRefreshGenerationRef.current += 1;
   }, []);
 
-  const resetActiveFile = useCallback(() => {
-    setCurrentFile(null);
-    setMarkdown("");
-    setIsDirty(false);
-    setLastSavedContent("");
-    setLastSavedAt(null);
+  const readStorageItem = (key: string): string | null => {
     try {
-      window.localStorage?.removeItem?.(LAST_FILE_KEY);
+      return window.localStorage?.getItem?.(key) ?? null;
     } catch {
-      /* 浏览器禁用存储时不影响工作区切换 */
+      return null;
     }
-  }, [
-    setCurrentFile,
-    setIsDirty,
-    setLastSavedAt,
-    setLastSavedContent,
-    setMarkdown,
-  ]);
+  };
+
+  const resetActiveFile = useCallback(
+    (clearLastFile = true) => {
+      setCurrentFile(null);
+      setMarkdown("");
+      setIsDirty(false);
+      setLastSavedContent("");
+      setLastSavedAt(null);
+      if (clearLastFile) {
+        try {
+          window.localStorage?.removeItem?.(LAST_FILE_KEY);
+        } catch {
+          /* 浏览器禁用存储时不影响工作区切换 */
+        }
+      }
+    },
+    [
+      setCurrentFile,
+      setIsDirty,
+      setLastSavedAt,
+      setLastSavedContent,
+      setMarkdown,
+    ],
+  );
 
   const resolveAvailableFilePath = useCallback(
     async (folderPath: string | undefined, fileName: string) => {
@@ -113,12 +126,12 @@ export function useFileSystem(options: UseFileSystemOptions = {}) {
     [adapter, storageReady],
   );
 
-  const refreshFiles = useCallback(
-    async (dir?: string) => {
+  const loadFileTree = useCallback(
+    async (dir?: string): Promise<TreeItem[] | null> => {
       const refreshGeneration = fileRefreshGenerationRef.current;
       if (desktop) {
         const target = dir || workspacePath;
-        if (!target) return;
+        if (!target) return null;
 
         const res = await desktop.fs.listFiles(target);
         if (
@@ -126,61 +139,39 @@ export function useFileSystem(options: UseFileSystemOptions = {}) {
           res.success &&
           res.files
         ) {
-          setFiles(convertToTreeItems(res.files));
+          const items = convertToTreeItems(res.files);
+          setFiles(items);
+          return items;
         }
-        return;
+        return null;
       }
 
       if (adapter && storageReady) {
         try {
           const rawFiles = await adapter.listFiles();
           if (refreshGeneration === fileRefreshGenerationRef.current) {
-            setFiles(convertAdapterFilesToTreeItems(rawFiles));
+            const items = convertAdapterFilesToTreeItems(rawFiles);
+            setFiles(items);
+            return items;
           }
         } catch (error) {
-          if (refreshGeneration !== fileRefreshGenerationRef.current) return;
+          if (refreshGeneration !== fileRefreshGenerationRef.current)
+            return null;
           console.error("加载文件列表失败:", error);
           toast.error("无法加载文件列表");
         }
       }
+      return null;
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [workspacePath, desktop, adapter, storageReady],
   );
 
-  const loadWorkspace = useCallback(
-    async (path: string) => {
-      if (desktop) {
-        setLoading(true);
-        invalidateFileRefreshes();
-        try {
-          const res = await desktop.fs.setWorkspace(path);
-          if (res.success) {
-            resetActiveFile();
-            setFiles([]);
-            setWorkspacePath(path);
-            bumpWorkspaceRevision();
-            localStorage.setItem(WORKSPACE_KEY, path);
-            await refreshFiles(path);
-          } else {
-            setWorkspacePath(null);
-            localStorage.removeItem(WORKSPACE_KEY);
-          }
-        } catch (error) {
-          console.error(error);
-        } finally {
-          setLoading(false);
-        }
-        return;
-      }
-
-      invalidateFileRefreshes();
-      setWorkspacePath(path);
-      bumpWorkspaceRevision();
-      await refreshFiles();
+  const refreshFiles = useCallback(
+    async (dir?: string) => {
+      await loadFileTree(dir);
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [desktop, invalidateFileRefreshes, resetActiveFile],
+    [loadFileTree],
   );
 
   const openFile = useCallback(
@@ -276,6 +267,60 @@ export function useFileSystem(options: UseFileSystemOptions = {}) {
     [setMarkdown, desktop, adapter, storageReady, refreshFiles],
   );
 
+  const loadWorkspace = useCallback(
+    async (path: string) => {
+      if (desktop) {
+        setLoading(true);
+        invalidateFileRefreshes();
+        try {
+          const previousWorkspace =
+            useFileStore.getState().workspacePath ??
+            readStorageItem(WORKSPACE_KEY);
+          const clearLastFile = Boolean(
+            previousWorkspace && previousWorkspace !== path,
+          );
+          const lastFilePath = clearLastFile
+            ? null
+            : readStorageItem(LAST_FILE_KEY);
+          const res = await desktop.fs.setWorkspace(path);
+          if (res.success) {
+            resetActiveFile(clearLastFile);
+            setFiles([]);
+            setWorkspacePath(path);
+            bumpWorkspaceRevision();
+            localStorage.setItem(WORKSPACE_KEY, path);
+            const loaded = await loadFileTree(path);
+            const flat = flattenFiles(loaded ?? []);
+            if (flat.length > 0) {
+              const target =
+                (lastFilePath &&
+                  flat.find((file) => file.path === lastFilePath)) ||
+                flat[0];
+              if (target) {
+                await openFile(target);
+              }
+            }
+          } else {
+            setWorkspacePath(null);
+            localStorage.removeItem(WORKSPACE_KEY);
+          }
+        } catch (error) {
+          console.error(error);
+        } finally {
+          setLoading(false);
+        }
+        return;
+      }
+
+      invalidateFileRefreshes();
+      setWorkspacePath(path);
+      bumpWorkspaceRevision();
+      await refreshFiles();
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [desktop, invalidateFileRefreshes, loadFileTree, openFile, resetActiveFile],
+  );
+
   const createFile = useCallback(
     async (folderPath?: string) => {
       if (isCreating.current) return;
@@ -361,6 +406,11 @@ export function useFileSystem(options: UseFileSystemOptions = {}) {
     adapter,
     desktop,
     storageReady,
+    storageType,
+    workspacePath,
+    refreshFiles,
+    resolveAvailableFilePath,
+    setCurrentFile,
     setIsDirty,
     setLastSavedAt,
     setLastSavedContent,
@@ -589,6 +639,7 @@ export function useFileSystem(options: UseFileSystemOptions = {}) {
     adapter,
     storageReady,
     storageType,
+    workspacePath,
     currentFile,
     markdown,
     theme,
@@ -602,6 +653,7 @@ export function useFileSystem(options: UseFileSystemOptions = {}) {
     openFile,
     createFile,
     saveFile,
+    persistActiveFile,
     selectWorkspace,
     setCurrentFile,
     setMarkdown,

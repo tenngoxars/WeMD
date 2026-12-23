@@ -84,7 +84,7 @@ function App() {
   // 全局保存快捷键（统一监听器）
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === "s") {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
         saveFile(true); // showToast = true
       }

@@ -97,7 +97,7 @@ describe("模型选择", () => {
     expect(screen.queryByText("other-model")).not.toBeInTheDocument();
   });
 
-  it("端点不支持 /models 时不挡路，仍可手动填写", async () => {
+  it("端点不支持 /models 时不挡路，提示可手动输入且输入框仍可用", async () => {
     mocked.fetchModels.mockRejectedValue(
       new AiRequestError("bad_request", "请求被拒绝（HTTP 404）", 404),
     );
@@ -107,7 +107,62 @@ describe("模型选择", () => {
     await waitFor(() =>
       expect(screen.getByText(/请求被拒绝/)).toBeInTheDocument(),
     );
+    expect(screen.getByText(/手动输入模型名称/)).toBeInTheDocument();
     expect(screen.getByPlaceholderText("模型名称")).toBeEnabled();
+  });
+
+  it("Base URL 为空或缺少协议时直接报错，不发起网络请求", async () => {
+    renderField({ provider: "custom", baseUrl: "" });
+    fireEvent.click(screen.getByLabelText("选择模型"));
+    await waitFor(() =>
+      expect(screen.getByText("请先填写 Base URL")).toBeInTheDocument(),
+    );
+    expect(mocked.fetchModels).not.toHaveBeenCalled();
+  });
+
+  it("自动补全 /v1 回填 baseUrl 时保持下拉打开且不清空刚拉到的列表", async () => {
+    const onResolvedBaseUrl = vi.fn();
+    mocked.fetchModels.mockImplementation(
+      async (opts: { onResolvedBaseUrl?: (url: string) => void }) => {
+        opts.onResolvedBaseUrl?.("https://relay.example.com/v1");
+        return ["gpt-4o-mini"];
+      },
+    );
+
+    const { rerender } = render(
+      <AiModelField
+        config={{
+          ...config,
+          provider: "custom",
+          baseUrl: "https://relay.example.com",
+        }}
+        onChange={vi.fn()}
+        onResolvedBaseUrl={onResolvedBaseUrl}
+        placeholder="模型名称"
+      />,
+    );
+
+    fireEvent.click(screen.getByLabelText("选择模型"));
+    await waitFor(() =>
+      expect(screen.getByText("gpt-4o-mini")).toBeInTheDocument(),
+    );
+    expect(onResolvedBaseUrl).toHaveBeenCalledWith(
+      "https://relay.example.com/v1",
+    );
+
+    rerender(
+      <AiModelField
+        config={{
+          ...config,
+          provider: "custom",
+          baseUrl: "https://relay.example.com/v1",
+        }}
+        onChange={vi.fn()}
+        onResolvedBaseUrl={onResolvedBaseUrl}
+        placeholder="模型名称"
+      />,
+    );
+    expect(screen.getByText("gpt-4o-mini")).toBeInTheDocument();
   });
 
   it("手动输入仍然生效", () => {

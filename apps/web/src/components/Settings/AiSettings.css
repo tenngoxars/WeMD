@@ -488,6 +488,10 @@
   margin: 0;
 }
 
+.ai-model-manual-hint {
+  color: var(--text-tertiary);
+}
+
 .ai-model-retry {
   display: inline-flex;
   align-items: center;

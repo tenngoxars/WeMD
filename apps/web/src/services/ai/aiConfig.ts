@@ -315,9 +315,8 @@ export function isAiRewriteReady(config: AiConfig = getAiConfig()): boolean {
   return config.enabled && isAiConfigComplete(config);
 }
 
-// 用户可能填 Base URL、带尾斜杠，或直接粘完整端点
-export function resolveChatCompletionsUrl(baseUrl: string): string {
-  const trimmed = baseUrl.trim().replace(/\/+$/, "");
-  if (trimmed.endsWith("/chat/completions")) return trimmed;
-  return `${trimmed}/chat/completions`;
-}
+export {
+  normalizeBaseUrl,
+  resolveChatCompletionsUrl,
+  validateBaseUrl,
+} from "./aiEndpoints";

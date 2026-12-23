@@ -227,4 +227,27 @@ describe("AI 改写设置", () => {
       "https://platform.deepseek.com/api_keys",
     );
   });
+
+  it("自定义服务商测试连接触发 /v1 自动补全后回填并落盘", async () => {
+    mocked.testConnection.mockImplementation(
+      async (opts: { onResolvedBaseUrl?: (url: string) => void }) => {
+        opts.onResolvedBaseUrl?.("https://relay.example.com/v1");
+        return { firstTokenMs: 120 };
+      },
+    );
+    render(<AiSettings />);
+    pickProvider("自定义");
+    typeInto("Base URL", "https://relay.example.com");
+    typeInto("API Key", "sk-relay");
+    typeInto("模型", "gpt-4o-mini");
+
+    fireEvent.click(screen.getByRole("button", { name: "测试连接" }));
+
+    await waitFor(() =>
+      expect(getAiConfig().baseUrl).toBe("https://relay.example.com/v1"),
+    );
+    expect(screen.getByLabelText("Base URL")).toHaveValue(
+      "https://relay.example.com/v1",
+    );
+  });
 });

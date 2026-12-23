@@ -3,6 +3,7 @@
 
 #[cfg(feature = "automation")]
 mod automation;
+mod ai_proxy;
 mod clipboard;
 mod download;
 mod files;
@@ -15,9 +16,30 @@ mod menu;
 mod watcher;
 mod workspace;
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::webview::NewWindowResponse;
-use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindowBuilder};
+use tauri::{
+    AppHandle, Emitter, Manager, State, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
+    WindowEvent,
+};
 use tauri_plugin_opener::OpenerExt;
+
+/// 标记前端是否已挂载关窗前保存守卫；欢迎页或前端未就绪时直接放行关闭
+#[derive(Default)]
+struct CloseGuard {
+    enabled: AtomicBool,
+}
+
+#[tauri::command]
+fn window_set_close_guard(enabled: bool, state: State<CloseGuard>) {
+    state.enabled.store(enabled, Ordering::SeqCst);
+}
+
+#[tauri::command]
+fn window_confirm_close(window: WebviewWindow, state: State<CloseGuard>) -> Result<(), String> {
+    state.enabled.store(false, Ordering::SeqCst);
+    window.destroy().map_err(|error| error.to_string())
+}
 
 fn is_external_http_url(url: &str) -> bool {
     let Ok(parsed) = Url::parse(url) else {
@@ -55,11 +77,18 @@ fn main() {
         }))
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_opener::init())
+        // 关闭默认点击劫持脚本：它调用的 plugin:opener|open_url 未在 capabilities 放行，
+        // 且会 preventDefault 屏蔽下方 on_new_window；外链统一走 on_new_window 与 open_external
+        .plugin(
+            tauri_plugin_opener::Builder::new()
+                .open_js_links_on_click(false)
+                .build(),
+        )
         .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .manage(files::Workspace::default())
+        .manage(CloseGuard::default())
         .register_asynchronous_uri_scheme_protocol(
             images::LOCAL_FILE_SCHEME,
             |ctx, request, responder| {
@@ -103,6 +132,10 @@ fn main() {
             clipboard::clipboard_read_image_file,
             open_external,
             updater_supported,
+            ai_proxy::ai_http_fetch,
+            ai_proxy::ai_http_cancel,
+            window_set_close_guard,
+            window_confirm_close,
             migration::migration_delete,
             migration::migration_take_hint,
         ])
@@ -118,7 +151,11 @@ fn main() {
                 // wry 默认拦截所有新窗口请求（target="_blank" / window.open），统一转交系统浏览器打开
                 .on_new_window(move |url, _features| {
                     if is_external_http_url(url.as_str()) {
-                        let _ = opener_handle.opener().open_url(url.as_str(), None::<&str>);
+                        if let Err(error) =
+                            opener_handle.opener().open_url(url.as_str(), None::<&str>)
+                        {
+                            eprintln!("[WeMD] 打开外部链接失败：{error}");
+                        }
                     }
                     NewWindowResponse::Deny
                 })
@@ -157,7 +194,26 @@ fn main() {
                     .headers_mut()
                     .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
             });
-            builder.build()?;
+            let main_window = builder.build()?;
+            let guard_window = main_window.clone();
+            main_window.on_window_event(move |event| {
+                if let WindowEvent::CloseRequested { api, .. } = event {
+                    let enabled = guard_window
+                        .state::<CloseGuard>()
+                        .enabled
+                        .load(Ordering::SeqCst);
+                    if enabled {
+                        api.prevent_close();
+                        if guard_window.emit("window:close-requested", ()).is_err() {
+                            guard_window
+                                .state::<CloseGuard>()
+                                .enabled
+                                .store(false, Ordering::SeqCst);
+                            let _ = guard_window.destroy();
+                        }
+                    }
+                }
+            });
             #[cfg(feature = "automation")]
             automation::start(app.handle().clone());
             Ok(())

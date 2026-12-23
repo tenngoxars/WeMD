@@ -125,6 +125,10 @@ export interface DesktopBridge {
   net?: {
     fetch: typeof fetch;
   };
+  /** 桌面端受控 AI HTTP 代理（仅放行 http/https，支持流式 SSE 与取消） */
+  ai?: {
+    fetch: typeof fetch;
+  };
   /** 跳过 v1.6.1 直接升级时要不要提示迁移方法；只会返回一次 true（仅 Tauri） */
   migration?: {
     takeHint: () => Promise<boolean>;
