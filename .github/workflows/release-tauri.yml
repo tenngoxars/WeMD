@@ -124,13 +124,15 @@ jobs:
   build-macos:
     needs: release-notes
     if: ${{ !cancelled() && needs.release-notes.result != 'failure' && (startsWith(github.ref, 'refs/tags/') || inputs.platform == '' || inputs.platform == 'all' || inputs.platform == 'macos') }}
-    name: build (macos-latest)
-    runs-on: macos-latest
+    name: build (macos-15-intel -> arm64)
+    # 使用独立 Intel 托管池交叉编译 Apple Silicon，避开 GitHub macOS arm64 免费池拥堵排队
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/build-tauri
         with:
           bundles: app,dmg
+          target: aarch64-apple-darwin
           is-tag: ${{ startsWith(github.ref, 'refs/tags/') }}
           release-id: ${{ needs.release-notes.outputs.release-id }}
           github-token: ${{ github.token }}

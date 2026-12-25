@@ -6,6 +6,10 @@ inputs:
     description: "传给 tauri build --bundles 的打包格式（warmup-only 为 true 时忽略）"
     required: false
     default: ""
+  target:
+    description: "可选：传给 rustup 与 tauri build --target 的目标三元组（如 aarch64-apple-darwin）"
+    required: false
+    default: ""
   is-tag:
     description: "是否为 tag 正式发版（true/false）"
     required: false
@@ -70,13 +74,15 @@ runs:
           tauri-pnpm-${{ runner.os }}-${{ runner.arch }}-
 
     - uses: dtolnay/rust-toolchain@stable
+      with:
+        targets: ${{ inputs.target }}
 
     # 固定 shared-key 让预热与发版跨 workflow 共享同一份缓存；非 main（如发版 tag）只读不回写，省去末尾 40-75s 废缓存上传
     - id: rust-cache
       uses: Swatinem/rust-cache@v2
       with:
         workspaces: apps/desktop/src-tauri
-        shared-key: tauri-release
+        shared-key: tauri-release${{ inputs.target != '' && format('-{0}', inputs.target) || '' }}
         save-if: ${{ github.ref == 'refs/heads/main' }}
 
     - name: Install dependencies
@@ -88,7 +94,7 @@ runs:
     - name: Warmup Tauri Rust build
       if: inputs.warmup-only == 'true' && steps.rust-cache.outputs.cache-hit != 'true'
       shell: bash
-      run: pnpm --filter @wemd/desktop tauri build --no-bundle
+      run: pnpm --filter @wemd/desktop tauri build --no-bundle${{ inputs.target != '' && format(' --target {0}', inputs.target) || '' }}
 
     - name: Report cache TTL refresh
       if: inputs.warmup-only == 'true' && steps.pnpm-cache-rw.outputs.cache-hit == 'true' && steps.rust-cache.outputs.cache-hit == 'true'
@@ -106,7 +112,7 @@ runs:
       with:
         projectPath: apps/desktop
         tauriScript: pnpm tauri
-        args: --bundles ${{ inputs.bundles }} --config src-tauri/tauri.release.conf.json
+        args: --bundles ${{ inputs.bundles }} --config src-tauri/tauri.release.conf.json${{ inputs.target != '' && format(' --target {0}', inputs.target) || '' }}
         releaseId: ${{ inputs.release-id }}
         uploadUpdaterJson: false
 
@@ -114,7 +120,7 @@ runs:
     - name: Build only
       if: inputs.warmup-only != 'true' && inputs.is-tag != 'true'
       shell: bash
-      run: pnpm --filter @wemd/desktop tauri build --bundles ${{ inputs.bundles }}
+      run: pnpm --filter @wemd/desktop tauri build --bundles ${{ inputs.bundles }}${{ inputs.target != '' && format(' --target {0}', inputs.target) || '' }}
 
     - name: Upload workflow artifacts
       if: inputs.warmup-only != 'true' && inputs.is-tag != 'true'
@@ -123,8 +129,8 @@ runs:
         name: wemd-tauri-${{ runner.os }}
         retention-days: 7
         path: |
-          apps/desktop/src-tauri/target/release/bundle/deb/*.deb
-          apps/desktop/src-tauri/target/release/bundle/appimage/*.AppImage
-          apps/desktop/src-tauri/target/release/bundle/dmg/*.dmg
-          apps/desktop/src-tauri/target/release/bundle/nsis/*.exe
+          apps/desktop/src-tauri/target/${{ inputs.target != '' && format('{0}/', inputs.target) || '' }}release/bundle/deb/*.deb
+          apps/desktop/src-tauri/target/${{ inputs.target != '' && format('{0}/', inputs.target) || '' }}release/bundle/appimage/*.AppImage
+          apps/desktop/src-tauri/target/${{ inputs.target != '' && format('{0}/', inputs.target) || '' }}release/bundle/dmg/*.dmg
+          apps/desktop/src-tauri/target/${{ inputs.target != '' && format('{0}/', inputs.target) || '' }}release/bundle/nsis/*.exe
         if-no-files-found: error

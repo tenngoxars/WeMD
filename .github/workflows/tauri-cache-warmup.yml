@@ -28,12 +28,14 @@ concurrency:
 jobs:
   warmup-macos:
     if: github.ref == 'refs/heads/main'
-    name: warmup (macos-latest)
-    runs-on: macos-latest
+    name: warmup (macos-15-intel -> arm64)
+    # 与 release-tauri.yml 的 build-macos 一致：使用 Intel 托管池交叉编译 arm64，避开 arm64 队列拥堵
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/build-tauri
         with:
+          target: aarch64-apple-darwin
           warmup-only: "true"
 
   warmup-windows:
