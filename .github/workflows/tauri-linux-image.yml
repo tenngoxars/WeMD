@@ -44,3 +44,19 @@ jobs:
           tags: ${{ env.IMAGE_NAME }}:ubuntu-22.04
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  warmup-linux-cache:
+    needs: build-and-push
+    if: github.ref == 'refs/heads/main'
+    name: warmup cache (ubuntu-22.04)
+    runs-on: ubuntu-22.04
+    container:
+      image: ghcr.io/tenngoxars/wemd-tauri-linux:ubuntu-22.04
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/build-tauri
+        with:
+          warmup-only: "true"

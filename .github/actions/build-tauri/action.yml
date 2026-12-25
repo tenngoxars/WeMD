@@ -3,18 +3,25 @@ description: 构建 Tauri 2 桌面端安装包（三平台复用）
 
 inputs:
   bundles:
-    description: "传给 tauri build --bundles 的打包格式"
-    required: true
+    description: "传给 tauri build --bundles 的打包格式（warmup-only 为 true 时忽略）"
+    required: false
+    default: ""
   is-tag:
     description: "是否为 tag 正式发版（true/false）"
-    required: true
+    required: false
+    default: "false"
+  warmup-only:
+    description: "仅预热或续期 main 缓存：命中时直接结束，未命中时只编译不打包"
+    required: false
+    default: "false"
   release-id:
     description: "草稿 Release ID（仅 tag 发版需要）"
     required: false
     default: ""
   github-token:
-    description: "GitHub Token"
-    required: true
+    description: "GitHub Token（仅 tag 发版上传资产需要）"
+    required: false
+    default: ""
   signing-private-key:
     description: "Tauri updater 签名私钥"
     required: false
@@ -30,26 +37,67 @@ runs:
     - uses: actions/setup-node@v7
       with:
         node-version: 22
+        package-manager-cache: false
 
     - name: Setup PNPM
       uses: pnpm/action-setup@v6
       with:
         version: 9.0.2
-        cache: true
+        cache: false
+
+    - name: Resolve PNPM store path
+      shell: bash
+      run: echo "PNPM_STORE_DIR=$(pnpm store path --silent)" >> "$GITHUB_ENV"
+
+    # 独立使用 tauri-pnpm-* 键：避免 Linux 容器（/__w/.pnpm-store）与宿主机 ci.yml（/home/runner/...）互相覆盖；非 main 只读不回写
+    - name: Cache PNPM store (main)
+      if: github.ref == 'refs/heads/main'
+      id: pnpm-cache-rw
+      uses: actions/cache@v6
+      with:
+        path: ${{ env.PNPM_STORE_DIR }}
+        key: tauri-pnpm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+        restore-keys: |
+          tauri-pnpm-${{ runner.os }}-${{ runner.arch }}-
+
+    - name: Restore PNPM store (read-only)
+      if: github.ref != 'refs/heads/main'
+      uses: actions/cache/restore@v6
+      with:
+        path: ${{ env.PNPM_STORE_DIR }}
+        key: tauri-pnpm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+        restore-keys: |
+          tauri-pnpm-${{ runner.os }}-${{ runner.arch }}-
 
     - uses: dtolnay/rust-toolchain@stable
 
-    - uses: Swatinem/rust-cache@v2
+    # 固定 shared-key 让预热与发版跨 workflow 共享同一份缓存；非 main（如发版 tag）只读不回写，省去末尾 40-75s 废缓存上传
+    - id: rust-cache
+      uses: Swatinem/rust-cache@v2
       with:
         workspaces: apps/desktop/src-tauri
+        shared-key: tauri-release
+        save-if: ${{ github.ref == 'refs/heads/main' }}
 
     - name: Install dependencies
+      if: inputs.warmup-only != 'true' || steps.pnpm-cache-rw.outputs.cache-hit != 'true' || steps.rust-cache.outputs.cache-hit != 'true'
       shell: bash
       run: pnpm install --frozen-lockfile
 
+    # 预热模式：经 tauri build --no-bundle 保证 Cargo features（如 custom-protocol）与 build.rs 行为和正式发版完全一致
+    - name: Warmup Tauri Rust build
+      if: inputs.warmup-only == 'true' && steps.rust-cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: pnpm --filter @wemd/desktop tauri build --no-bundle
+
+    - name: Report cache TTL refresh
+      if: inputs.warmup-only == 'true' && steps.pnpm-cache-rw.outputs.cache-hit == 'true' && steps.rust-cache.outputs.cache-hit == 'true'
+      shell: bash
+      run: echo "PNPM 与 Rust 缓存均已在 main 精确命中，7 天淘汰周期已刷新，跳过重编译。"
+
     # 发版：签名更新包，安装包与 .sig 上传到草稿 Release；latest.json 由 updater-json 统一生成，避免并发读改写丢平台
     - name: Build and upload release assets
-      if: inputs.is-tag == 'true'
+      if: inputs.warmup-only != 'true' && inputs.is-tag == 'true'
       uses: tauri-apps/tauri-action@v1
       env:
         GITHUB_TOKEN: ${{ inputs.github-token }}
@@ -64,12 +112,12 @@ runs:
 
     # 验证：只构建，不签名、不发布
     - name: Build only
-      if: inputs.is-tag != 'true'
+      if: inputs.warmup-only != 'true' && inputs.is-tag != 'true'
       shell: bash
       run: pnpm --filter @wemd/desktop tauri build --bundles ${{ inputs.bundles }}
 
     - name: Upload workflow artifacts
-      if: inputs.is-tag != 'true'
+      if: inputs.warmup-only != 'true' && inputs.is-tag != 'true'
       uses: actions/upload-artifact@v7
       with:
         name: wemd-tauri-${{ runner.os }}

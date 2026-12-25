@@ -1,0 +1,63 @@
+name: tauri-cache-warmup
+
+# 维护 main 分支上的三平台 Tauri（Rust + PNPM）缓存，供 tag 发版只读复用：
+# 1. 依赖锁文件或构建环境变动推入 main 时自动重编预热；
+# 2. 每 5 天（小于 GitHub Cache 7 天未访问淘汰期）定时运行：命中缓存时约 20s 续期退出，Rust stable 升级未命中时自动重建。
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "apps/desktop/src-tauri/Cargo.toml"
+      - "apps/desktop/src-tauri/Cargo.lock"
+      - "pnpm-lock.yaml"
+      - ".github/actions/build-tauri/**"
+      - ".github/workflows/tauri-cache-warmup.yml"
+  schedule:
+    - cron: "17 19 */5 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: tauri-cache-warmup-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  warmup-macos:
+    if: github.ref == 'refs/heads/main'
+    name: warmup (macos-latest)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/build-tauri
+        with:
+          warmup-only: "true"
+
+  warmup-windows:
+    if: github.ref == 'refs/heads/main'
+    name: warmup (windows-latest)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/build-tauri
+        with:
+          warmup-only: "true"
+
+  warmup-linux:
+    if: github.ref == 'refs/heads/main'
+    name: warmup (ubuntu-22.04)
+    runs-on: ubuntu-22.04
+    # 必须与 release-tauri.yml 的 build-linux 使用同一容器镜像，保证 CARGO_HOME、工作区路径与 rustc 版本指纹一致
+    container:
+      image: ghcr.io/tenngoxars/wemd-tauri-linux:ubuntu-22.04
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/build-tauri
+        with:
+          warmup-only: "true"
