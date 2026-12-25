@@ -7,6 +7,30 @@ import {
 } from "../../utils/markdownFileMeta";
 
 describe("markdownFileMeta", () => {
+  it("读取完整的顶层字段名，不把空值后的下一行当作标题", () => {
+    const source = "---\nsubtitle: 副标题\ntitle: 正标题\n---\n正文";
+    expect(parseMarkdownFileContent(source).title).toBe("正标题");
+
+    const empty = "---\ntitle:  \ntheme: blue\n---\n正文";
+    expect(parseMarkdownFileContent(empty).title).toBeUndefined();
+    expect(parseMarkdownFileContent(empty).theme).toBe("blue");
+  });
+
+  it("读取、更新和删除标题时保留嵌套字段", () => {
+    const nested = "\uFEFF---\r\ninfo:\r\n  title: 子标题\r\n  theme: red\r\n";
+    const source = nested + "title: 原标题\r\n---\r\n\r\n正文";
+    expect(parseMarkdownFileContent(source)).toMatchObject({
+      title: "原标题",
+      theme: "default",
+    });
+
+    const updated = applyMarkdownFileMeta(source, { title: "新标题" });
+    expect(updated).toBe(nested + 'title: "新标题"\r\n---\r\n\r\n正文');
+    const removed = applyMarkdownFileMeta(updated, { title: null });
+    expect(removed).toBe(nested + "---\r\n\r\n正文");
+    expect(parseMarkdownFileContent(removed).title).toBeUndefined();
+  });
+
   it("可以解析 frontmatter 中的 title", () => {
     const content = `---
 theme: default
