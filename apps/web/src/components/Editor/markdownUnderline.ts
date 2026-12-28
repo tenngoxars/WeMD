@@ -3,6 +3,12 @@ import { Tag, tags } from "@lezer/highlight";
 
 const PLUS = "+".charCodeAt(0);
 
+// C++、g++、i++、Notepad++ 等写法里的 ++ 不是下划线的开始。
+// 与 core 的 markdown-it-underline 保持同步
+const NAME_BEFORE_PLUS =
+  /(?:^|[^a-z0-9_])(?:[cgi]|(?:ms)?vc|devc|clang|libc|libstdc|notepad)$/i;
+const NAME_LOOKBEHIND = 8;
+
 const isSpace = (ch: number) =>
   ch === 32 || ch === 9 || ch === 10 || ch === 13 || ch === 12;
 
@@ -17,6 +23,9 @@ const parseUnderline = (cx: InlineContext, next: number, pos: number) => {
   if (pos > 0 && cx.char(pos - 1) === 92) {
     return -1;
   }
+
+  const before = cx.slice(Math.max(cx.offset, pos - NAME_LOOKBEHIND), pos);
+  if (NAME_BEFORE_PLUS.test(before)) return -1;
 
   if (isSpace(cx.char(pos + 2))) return -1;
 

@@ -3,6 +3,12 @@ import StateInline from "markdown-it/lib/rules_inline/state_inline";
 
 const MARKER = "+".charCodeAt(0);
 
+// C++、g++、i++、Notepad++ 等写法里的 ++ 不是下划线的开始。
+// 与 apps/web 的 markdownUnderline 保持同步
+const NAME_BEFORE_PLUS =
+  /(?:^|[^a-z0-9_])(?:[cgi]|(?:ms)?vc|devc|clang|libc|libstdc|notepad)$/i;
+const NAME_LOOKBEHIND = 8;
+
 function isWhitespace(char: string | undefined) {
   return !char || /\s/.test(char);
 }
@@ -20,6 +26,8 @@ function underlineInline(state: StateInline, silent: boolean): boolean {
 
   // Ignore escaped delimiters
   if (start > 0 && state.src.charCodeAt(start - 1) === 0x5c) return false;
+  const before = state.src.slice(Math.max(0, start - NAME_LOOKBEHIND), start);
+  if (NAME_BEFORE_PLUS.test(before)) return false;
 
   const nextChar = state.src.charAt(start + 2);
   if (isWhitespace(nextChar)) return false;
