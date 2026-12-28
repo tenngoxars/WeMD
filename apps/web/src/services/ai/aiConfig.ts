@@ -6,6 +6,7 @@ export type AiProviderId =
   | "moark"
   | "openai"
   | "openrouter"
+  | "trustedrouter"
   | "custom";
 
 export interface AiProviderPreset {
@@ -15,6 +16,10 @@ export interface AiProviderPreset {
   defaultModel: string;
   apiKeyUrl?: string;
   mark?: string;
+  /** 只随该服务商的对话请求发送的固定请求头 */
+  headers?: Record<string, string>;
+  /** 模型列表公开，拉取时不附带 API Key */
+  publicModels?: boolean;
 }
 
 /** 当前生效的配置，是把所选服务商的那份取出来后的结果 */
@@ -100,6 +105,16 @@ export const AI_PROVIDER_PRESETS: AiProviderPreset[] = [
     baseUrl: "https://openrouter.ai/api/v1",
     defaultModel: "deepseek/deepseek-v4-flash",
     apiKeyUrl: "https://openrouter.ai/keys",
+  },
+  {
+    id: "trustedrouter",
+    label: "TrustedRouter",
+    mark: "TR",
+    baseUrl: "https://api.trustedrouter.com/v1",
+    defaultModel: "deepseek/deepseek-v4-flash",
+    apiKeyUrl: "https://trustedrouter.com/console/api-keys?utm_source=wemd",
+    headers: { "X-Title": "WeMD" },
+    publicModels: true,
   },
   {
     id: "custom",

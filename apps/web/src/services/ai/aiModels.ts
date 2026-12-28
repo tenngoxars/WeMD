@@ -1,6 +1,10 @@
 // 模型列表拉取（/models）、多格式兼容解析、自定义端点过滤放宽与 /v1 自动回退
 
-import type { AiConfig, AiProviderId } from "./aiConfig";
+import {
+  getProviderPreset,
+  type AiConfig,
+  type AiProviderId,
+} from "./aiConfig";
 import {
   appendV1Path,
   hasInvalidHeaderValue,
@@ -124,6 +128,7 @@ function isCustomChatModel(item: unknown, id: string): boolean {
 const CHAT_MODELS_QUERY: Partial<Record<AiProviderId, string>> = {
   siliconflow: "?sub_type=chat",
   moark: "?type=text2text",
+  trustedrouter: "?output_modalities=text&view=compact",
 };
 
 function describeModelsHttpFailure(
@@ -461,7 +466,9 @@ export async function fetchModels(
     throw new AiRequestError("bad_request", baseUrlError);
   }
 
-  const apiKey = sanitizeApiKey(config.apiKey);
+  const apiKey = getProviderPreset(config.provider).publicModels
+    ? ""
+    : sanitizeApiKey(config.apiKey);
   if (apiKey && hasInvalidHeaderValue(apiKey)) {
     throw new AiRequestError(
       "auth",

@@ -3,6 +3,7 @@
 
 import {
   buildProviderExtras,
+  getProviderPreset,
   type AiConfig,
   resolveChatCompletionsUrl,
 } from "./aiConfig";
@@ -193,6 +194,7 @@ export async function streamChatCompletion(
 
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
+    ...getProviderPreset(config.provider).headers,
   };
   if (apiKey) {
     headers.Authorization = `Bearer ${apiKey}`;

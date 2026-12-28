@@ -5,6 +5,7 @@ import openai from "../../assets/providers/openai.webp";
 import openrouter from "../../assets/providers/openrouter.webp";
 import qwen from "../../assets/providers/qwen.webp";
 import siliconflow from "../../assets/providers/siliconflow.webp";
+import trustedrouter from "../../assets/providers/trustedrouter.webp";
 
 import type { AiProviderId } from "../../services/ai/aiConfig";
 
@@ -16,4 +17,5 @@ export const PROVIDER_LOGOS: Partial<Record<AiProviderId, string>> = {
   moark,
   openai,
   openrouter,
+  trustedrouter,
 };

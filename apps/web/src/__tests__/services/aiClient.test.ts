@@ -158,6 +158,46 @@ describe("请求构造", () => {
     expect(payload.messages).toEqual(messages);
     expect(payload.thinking).toEqual({ type: "disabled" });
   });
+
+  it("应用名请求头只发给 TrustedRouter", async () => {
+    const fetchImpl = vi.fn(async () => okResponse([sseChunk("x")]));
+    const send = (patch: Partial<AiConfig>) =>
+      streamChatCompletion({
+        config: { ...config, ...patch },
+        messages,
+        fetchImpl: fetchImpl as unknown as typeof fetch,
+      });
+
+    await send({
+      provider: "trustedrouter",
+      baseUrl: "https://api.trustedrouter.com/v1",
+      apiKey: "sk-tr",
+      model: "deepseek/deepseek-v4-flash",
+    });
+    await send({
+      provider: "openrouter",
+      baseUrl: "https://openrouter.ai/api/v1",
+    });
+
+    const [trusted, other] = fetchImpl.mock.calls as unknown as [
+      string,
+      RequestInit,
+    ][];
+    expect(trusted[0]).toBe(
+      "https://api.trustedrouter.com/v1/chat/completions",
+    );
+    expect(trusted[1].headers).toMatchObject({
+      Authorization: "Bearer sk-tr",
+      "X-Title": "WeMD",
+    });
+    expect(JSON.parse(trusted[1].body as string)).toEqual({
+      model: "deepseek/deepseek-v4-flash",
+      messages,
+      temperature: 0.3,
+      stream: true,
+    });
+    expect(other[1].headers).not.toHaveProperty("X-Title");
+  });
 });
 
 describe("失败分类", () => {
@@ -412,6 +452,55 @@ describe("模型筛选", () => {
     expect(urlOf(0)).toBe("https://api.moark.com/v1/models?type=text2text");
     expect(urlOf(1)).toBe("https://api.siliconflow.cn/v1/models?sub_type=chat");
     expect(urlOf(2)).toBe("https://api.deepseek.com/v1/models");
+  });
+
+  it("TrustedRouter 拉取公开模型列表时不附带 Key，只保留对话模型", async () => {
+    const fetchImpl = vi.fn(
+      async () =>
+        ({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            data: [
+              {
+                id: "google/gemini-3.1-flash-image",
+                architecture: { output_modalities: ["image", "text"] },
+              },
+              {
+                id: "deepseek/deepseek-v4-flash",
+                architecture: { output_modalities: ["text"] },
+              },
+              {
+                id: "anthropic/claude-sonnet-5.5",
+                architecture: { output_modalities: ["text"] },
+              },
+            ],
+          }),
+        }) as Response,
+    );
+
+    const models = await fetchModels({
+      config: {
+        ...config,
+        provider: "trustedrouter",
+        baseUrl: "https://api.trustedrouter.com/v1",
+        apiKey: "sk-tr",
+      },
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
+
+    const [url, init] = fetchImpl.mock.calls[0] as unknown as [
+      string,
+      RequestInit,
+    ];
+    expect(url).toBe(
+      "https://api.trustedrouter.com/v1/models?output_modalities=text&view=compact",
+    );
+    expect(init.headers).not.toHaveProperty("Authorization");
+    expect(models).toEqual([
+      "anthropic/claude-sonnet-5.5",
+      "deepseek/deepseek-v4-flash",
+    ]);
   });
 });
 

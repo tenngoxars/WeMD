@@ -120,6 +120,15 @@ describe("服务商预设", () => {
     }
   });
 
+  it("TrustedRouter 预设指向自己的端点与 Key 申领页", () => {
+    expect(getProviderPreset("trustedrouter")).toMatchObject({
+      label: "TrustedRouter",
+      baseUrl: "https://api.trustedrouter.com/v1",
+      defaultModel: "deepseek/deepseek-v4-flash",
+      apiKeyUrl: "https://trustedrouter.com/console/api-keys?utm_source=wemd",
+    });
+  });
+
   it("服务商 id 不重复", () => {
     const ids = AI_PROVIDER_PRESETS.map((p) => p.id);
     expect(new Set(ids).size).toBe(ids.length);
@@ -265,9 +274,12 @@ describe("服务商专属参数", () => {
     ).toEqual({ reasoning: { exclude: true } });
   });
 
-  it("自定义端点不下发任何专属参数", () => {
+  it("自定义端点与 TrustedRouter 不下发任何专属参数", () => {
     expect(
       buildProviderExtras({ ...completeConfig, provider: "custom" }),
+    ).toEqual({});
+    expect(
+      buildProviderExtras({ ...completeConfig, provider: "trustedrouter" }),
     ).toEqual({});
   });
 });
