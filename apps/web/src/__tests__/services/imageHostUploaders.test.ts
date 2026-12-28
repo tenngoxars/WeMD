@@ -1,17 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import CryptoJS from "crypto-js";
 
 const sdk = vi.hoisted(() => ({
-  ossPut: vi.fn(),
   cosPutObject: vi.fn(),
   qiniuUpload: vi.fn(),
-}));
-
-vi.mock("tiny-oss", () => ({
-  default: class {
-    put(key: string, file: File) {
-      return sdk.ossPut(key, file);
-    }
-  },
 }));
 
 type CosCallback = (err: null, data: { Location: string }) => void;
@@ -36,7 +28,10 @@ vi.mock("qiniu-js", () => ({
   },
 }));
 
-import { AliyunUploader } from "../../services/image/uploaders/AliyunUploader";
+import {
+  AliyunUploader,
+  resolveAliyunEndpoint,
+} from "../../services/image/uploaders/AliyunUploader";
 import { TencentUploader } from "../../services/image/uploaders/TencentUploader";
 import { QiniuUploader } from "../../services/image/uploaders/QiniuUploader";
 
@@ -63,15 +58,22 @@ const qiniuBase = {
   domain: "https://cdn.example.com",
 };
 
-describe("阿里云 OSS 自定义域名", () => {
+describe("阿里云 OSS 上传与验证", () => {
+  const fetchMock = vi.fn();
+
   beforeEach(() => {
-    sdk.ossPut.mockReset().mockResolvedValue({});
+    fetchMock.mockReset().mockResolvedValue(new Response("", { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
   });
 
-  it("填写自定义域名后用域名拼接图片地址", async () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("填写自定义域名后用域名拼接图片地址并去掉多余尾斜杠", async () => {
     const uploader = new AliyunUploader({
       ...aliyunBase,
-      cdnHost: "https://cdn.example.com",
+      cdnHost: "https://cdn.example.com/",
     });
 
     await expect(uploader.upload(imageFile())).resolves.toMatch(
@@ -120,6 +122,123 @@ describe("阿里云 OSS 自定义域名", () => {
     await expect(uploader.upload(imageFile())).resolves.toMatch(
       /^https:\/\/my-bucket\.oss-cn-hangzhou\.aliyuncs\.com\//,
     );
+  });
+
+  it.each([
+    ["oss-cn-hangzhou", "https", "my-bucket.oss-cn-hangzhou.aliyuncs.com"],
+    ["  cn-hangzhou  ", "https", "my-bucket.oss-cn-hangzhou.aliyuncs.com"],
+    [
+      "oss-cn-hangzhou.aliyuncs.com",
+      "https",
+      "my-bucket.oss-cn-hangzhou.aliyuncs.com",
+    ],
+    [
+      "https://oss-cn-hangzhou.aliyuncs.com/",
+      "https",
+      "my-bucket.oss-cn-hangzhou.aliyuncs.com",
+    ],
+    [
+      "http://oss-cn-hangzhou.aliyuncs.com",
+      "http",
+      "my-bucket.oss-cn-hangzhou.aliyuncs.com",
+    ],
+    [
+      "my-bucket.oss-cn-hangzhou.aliyuncs.com",
+      "https",
+      "my-bucket.oss-cn-hangzhou.aliyuncs.com",
+    ],
+    [
+      "oss-cn-hangzhou-internal.aliyuncs.com",
+      "https",
+      "my-bucket.oss-cn-hangzhou-internal.aliyuncs.com",
+    ],
+  ])("兼容地域节点写法：%s", (rawRegion, expectedProtocol, expectedHost) => {
+    const resolved = resolveAliyunEndpoint(rawRegion, "my-bucket");
+    expect(resolved.protocol).toBe(expectedProtocol);
+    expect(resolved.host).toBe(expectedHost);
+  });
+
+  it("按 OSS V1 规范签名上传并在测试连接后清理测试文件", async () => {
+    const uploader = new AliyunUploader({
+      region: " https://oss-cn-hangzhou.aliyuncs.com ",
+      bucket: " my-bucket ",
+      accessKeyId: " ak ",
+      accessKeySecret: " sk ",
+    });
+
+    await expect(uploader.validate()).resolves.toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    const [putUrl, putInit] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const [delUrl, delInit] = fetchMock.mock.calls[1] as [string, RequestInit];
+    expect(putUrl).toMatch(
+      /^https:\/\/my-bucket\.oss-cn-hangzhou\.aliyuncs\.com\/_wemd_test_\d+\.txt$/,
+    );
+    expect(putInit.method).toBe("PUT");
+    expect(delUrl).toBe(putUrl);
+    expect(delInit.method).toBe("DELETE");
+
+    const headers = putInit.headers as Record<string, string>;
+    expect(headers["Content-Type"]).toBe("text/plain");
+    expect(headers["Content-MD5"]).toBe(
+      CryptoJS.MD5("test").toString(CryptoJS.enc.Base64),
+    );
+    const objectKey = new URL(putUrl).pathname.slice(1);
+    const expectedStringToSign = [
+      "PUT",
+      headers["Content-MD5"],
+      "text/plain",
+      headers["x-oss-date"],
+      `x-oss-date:${headers["x-oss-date"]}\n/my-bucket/${objectKey}`,
+    ].join("\n");
+    const expectedSig = CryptoJS.HmacSHA1(expectedStringToSign, "sk").toString(
+      CryptoJS.enc.Base64,
+    );
+    expect(headers.Authorization).toBe(`OSS ak:${expectedSig}`);
+  });
+
+  it("解析 OSS 错误 XML 与网络/CORS 拦截并抛出可读原因", async () => {
+    const uploader = new AliyunUploader({ ...aliyunBase });
+
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        "<Error><Code>SignatureDoesNotMatch</Code><Message>mismatch</Message></Error>",
+        { status: 403 },
+      ),
+    );
+    await expect(uploader.validate()).rejects.toThrow("AccessKey Secret 错误");
+
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        "<Error><Code>NoSuchBucket</Code><Message>missing</Message></Error>",
+        { status: 404 },
+      ),
+    );
+    await expect(uploader.validate()).rejects.toThrow("Bucket 不存在");
+
+    fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await expect(uploader.validate()).rejects.toThrow("跨域 CORS");
+  });
+
+  it("包含空格与中文的文件名在请求 URL 与返回地址中正确编码", async () => {
+    const uploader = new AliyunUploader({ ...aliyunBase });
+    const specialFile = new File(["x"], "测试 图片.png", { type: "image/png" });
+
+    const url = await uploader.upload(specialFile);
+    expect(url).toMatch(
+      /^https:\/\/my-bucket\.oss-cn-hangzhou\.aliyuncs\.com\/\d+_%E6%B5%8B%E8%AF%95%20%E5%9B%BE%E7%89%87\.png$/,
+    );
+  });
+
+  it("必填项为空时抛出明确提示", async () => {
+    const uploader = new AliyunUploader({
+      region: "",
+      bucket: "my-bucket",
+      accessKeyId: "ak",
+      accessKeySecret: "sk",
+    });
+
+    await expect(uploader.validate()).rejects.toThrow("请完整填写");
   });
 });
 

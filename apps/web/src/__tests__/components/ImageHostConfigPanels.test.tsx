@@ -46,6 +46,7 @@ describe("阿里云 OSS / 腾讯云 COS 自定义域名字段", () => {
       "cdnHost",
       "https://cdn.example.com",
     );
+    expect(screen.getByText(/跨域设置/)).toBeInTheDocument();
   });
 
   it("腾讯云 COS 同样读旧字段、写新字段", () => {

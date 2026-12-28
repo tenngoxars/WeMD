@@ -41,7 +41,6 @@
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-hot-toast": "^2.6.0",
-    "tiny-oss": "^0.5.1",
     "zustand": "^5.0.8"
   },
   "devDependencies": {

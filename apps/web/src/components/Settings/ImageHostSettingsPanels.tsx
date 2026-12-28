@@ -358,7 +358,10 @@ export const AliyunPanel = ({
           value={viewingConfig.config?.region || ""}
           onChange={(e) => onConfigChange("region", e.target.value)}
         />
-        <small>例如：oss-cn-hangzhou（杭州）、oss-cn-beijing（北京）</small>
+        <small>
+          支持填写 oss-cn-hangzhou 或完整节点地址（如
+          oss-cn-hangzhou.aliyuncs.com）
+        </small>
       </div>
       <div className="config-field">
         <label>自定义域名（可选）</label>
@@ -368,6 +371,10 @@ export const AliyunPanel = ({
           value={cdnHost}
           onChange={(e) => onConfigChange("cdnHost", e.target.value)}
         />
+        <small>
+          客户端直传需在 OSS 控制台「数据安全 → 跨域设置」放行来源（允许
+          Methods：PUT、DELETE，允许 Headers：*）
+        </small>
       </div>
       <div className="config-footer">
         <small>
