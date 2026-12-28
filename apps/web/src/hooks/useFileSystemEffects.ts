@@ -143,7 +143,8 @@ export function useFileSystemEffects({
 
     setCurrentFile(null);
     setMarkdown("");
-    useThemeStore.getState().selectTheme("default");
+    const themeState = useThemeStore.getState();
+    themeState.selectTheme(themeState.getDefaultTheme?.().id ?? "default");
     setIsDirty(false);
     setLastSavedContent("");
 

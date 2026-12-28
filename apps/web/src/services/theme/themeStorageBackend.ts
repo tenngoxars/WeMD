@@ -13,6 +13,8 @@ export interface WorkspaceThemeFile {
   /** 标识文件夹本身；Web 端工作区名只是显示名，不能作为稳定 key */
   workspaceId: string;
   themes: CustomTheme[];
+  /** 可选：该工作区显式设置的默认主题 ID */
+  defaultThemeId?: string;
 }
 
 export interface WorkspaceThemeBackend {
@@ -34,11 +36,18 @@ export const createWorkspaceId = (): string => {
 export const buildWorkspaceThemeFile = (
   themes: CustomTheme[],
   workspaceId?: string,
-): WorkspaceThemeFile => ({
-  version: WORKSPACE_THEME_VERSION,
-  workspaceId: workspaceId || createWorkspaceId(),
-  themes,
-});
+  defaultThemeId?: string | null,
+): WorkspaceThemeFile => {
+  const file: WorkspaceThemeFile = {
+    version: WORKSPACE_THEME_VERSION,
+    workspaceId: workspaceId || createWorkspaceId(),
+    themes,
+  };
+  if (defaultThemeId) {
+    file.defaultThemeId = defaultThemeId;
+  }
+  return file;
+};
 
 export const serializeWorkspaceThemeFile = (data: WorkspaceThemeFile): string =>
   JSON.stringify(data, null, 2);
@@ -48,6 +57,10 @@ export const parseWorkspaceThemeFile = (raw: string): WorkspaceThemeFile => {
   if (!parsed || typeof parsed !== "object" || !Array.isArray(parsed.themes)) {
     throw new Error("主题文件格式不正确");
   }
+  const defaultThemeId =
+    typeof parsed.defaultThemeId === "string" && parsed.defaultThemeId.trim()
+      ? parsed.defaultThemeId.trim()
+      : undefined;
   return {
     version:
       typeof parsed.version === "number"
@@ -55,6 +68,7 @@ export const parseWorkspaceThemeFile = (raw: string): WorkspaceThemeFile => {
         : WORKSPACE_THEME_VERSION,
     workspaceId: parsed.workspaceId || createWorkspaceId(),
     themes: parsed.themes as CustomTheme[],
+    ...(defaultThemeId ? { defaultThemeId } : {}),
   };
 };
 

@@ -12,12 +12,16 @@ import {
   Palette,
   Plus,
   Smartphone,
+  Star,
   Sun,
   Trash2,
   Upload,
 } from "lucide-react";
 import type { MutableRefObject } from "react";
-import type { CustomTheme } from "../../store/themes/builtInThemes";
+import {
+  isThemeSelectable,
+  type CustomTheme,
+} from "../../store/themes/builtInThemes";
 import { Modal } from "../common/Modal";
 import {
   ThemeDesigner,
@@ -42,6 +46,7 @@ interface ThemePanelViewProps {
   customThemes: CustomTheme[];
   selectedTheme: CustomTheme | undefined;
   selectedThemeId: string;
+  defaultThemeId: string | null;
   isCustomTheme: boolean;
   isCreating: boolean;
   creationStep: "select-mode" | "editing";
@@ -90,6 +95,7 @@ interface ThemePanelViewProps {
   onSaveAndContinueUnsaved: () => void;
   onCancelCreate: () => void;
   onDuplicate: () => void;
+  onToggleDefault: () => void;
   onToggleExportMenu: () => void;
   onExportJson: () => void;
   onExportCss: () => void;
@@ -106,6 +112,7 @@ export function ThemePanelView({
   customThemes,
   selectedTheme,
   selectedThemeId,
+  defaultThemeId,
   isCustomTheme,
   isCreating,
   creationStep,
@@ -149,6 +156,7 @@ export function ThemePanelView({
   onSaveAndContinueUnsaved,
   onCancelCreate,
   onDuplicate,
+  onToggleDefault,
   onToggleExportMenu,
   onExportJson,
   onExportCss,
@@ -157,6 +165,28 @@ export function ThemePanelView({
   onApply,
 }: ThemePanelViewProps) {
   if (!open) return null;
+
+  const canSetDefault = Boolean(
+    selectedTheme && isThemeSelectable(selectedTheme),
+  );
+  const isSelectedDefault = Boolean(
+    canSetDefault && selectedTheme && defaultThemeId === selectedTheme.id,
+  );
+  const defaultActionButton = canSetDefault ? (
+    <button
+      type="button"
+      className={`btn-icon-text ${isSelectedDefault ? "is-default" : ""}`}
+      onClick={onToggleDefault}
+      title={
+        isSelectedDefault
+          ? "取消默认主题，恢复新建文章时沿用当前主题"
+          : "新建文章或打开无主题标注的 Markdown 时默认使用此主题"
+      }
+    >
+      <Star size={16} fill={isSelectedDefault ? "currentColor" : "none"} />
+      {isSelectedDefault ? "取消默认" : "设为默认"}
+    </button>
+  ) : null;
 
   return (
     <Modal
@@ -206,7 +236,17 @@ export function ThemePanelView({
                     className={`theme-item ${item.id === selectedThemeId ? "active" : ""}`}
                     onClick={() => onSelectTheme(item.id)}
                   >
-                    <span>{item.name}</span>
+                    <span className="theme-item-name">{item.name}</span>
+                    {item.id === defaultThemeId && (
+                      <span className="theme-default-mark">
+                        <Star
+                          size={10}
+                          fill="currentColor"
+                          aria-hidden="true"
+                        />
+                        默认
+                      </span>
+                    )}
                   </button>
                 ))}
               </div>
@@ -221,7 +261,13 @@ export function ThemePanelView({
                   className={`theme-item ${item.id === selectedThemeId ? "active" : ""}`}
                   onClick={() => onSelectTheme(item.id)}
                 >
-                  {item.name}
+                  <span className="theme-item-name">{item.name}</span>
+                  {item.id === defaultThemeId && (
+                    <span className="theme-default-mark">
+                      <Star size={10} fill="currentColor" aria-hidden="true" />
+                      默认
+                    </span>
+                  )}
                 </button>
               ))}
             </div>
@@ -464,6 +510,7 @@ export function ThemePanelView({
               </>
             ) : isCustomTheme ? (
               <>
+                {defaultActionButton}
                 <button
                   type="button"
                   className="btn-icon-text"
@@ -531,6 +578,7 @@ export function ThemePanelView({
               </>
             ) : (
               <>
+                {defaultActionButton}
                 <button
                   type="button"
                   className="btn-icon-text"

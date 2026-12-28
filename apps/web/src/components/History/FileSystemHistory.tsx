@@ -113,8 +113,18 @@ export function FileSystemHistory({ adapter }: FileSystemHistoryProps) {
       const content = await adapter.readFile(file.path);
       const parsed = parseMarkdownFileContent(content);
       const resolvedTitle = parsed.title || getFileTitle(file);
+      const fallbackTheme = useThemeStore.getState().getDefaultTheme?.() ?? {
+        id: "default",
+        name: "默认主题",
+      };
+      const targetThemeId = parsed.hasExplicitTheme
+        ? parsed.theme
+        : fallbackTheme.id;
+      const targetThemeName = parsed.hasExplicitTheme
+        ? parsed.themeName
+        : fallbackTheme.name;
       setMarkdown(parsed.body);
-      selectTheme(parsed.theme);
+      selectTheme(targetThemeId);
       setCustomCSS("");
       setFilePath(file.path);
       setActivePath(file.path);
@@ -126,7 +136,7 @@ export function FileSystemHistory({ adapter }: FileSystemHistoryProps) {
         updatedAt,
         size: file.size ?? 0,
         title: resolvedTitle,
-        themeName: parsed.themeName,
+        themeName: targetThemeName,
       });
       setLastSavedContent(content);
       setIsDirty(false);

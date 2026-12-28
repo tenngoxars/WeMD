@@ -14,6 +14,19 @@ describe("markdownFileMeta", () => {
     const empty = "---\ntitle:  \ntheme: blue\n---\n正文";
     expect(parseMarkdownFileContent(empty).title).toBeUndefined();
     expect(parseMarkdownFileContent(empty).theme).toBe("blue");
+    expect(parseMarkdownFileContent(empty).hasExplicitTheme).toBe(true);
+  });
+
+  it("区分文件是否显式声明了 theme 字段", () => {
+    expect(parseMarkdownFileContent("# 纯正文").hasExplicitTheme).toBe(false);
+    expect(
+      parseMarkdownFileContent("---\ntitle: 仅有标题\n---\n正文")
+        .hasExplicitTheme,
+    ).toBe(false);
+    expect(
+      parseMarkdownFileContent("---\ntheme: custom-a\n---\n正文")
+        .hasExplicitTheme,
+    ).toBe(true);
   });
 
   it("读取、更新和删除标题时保留嵌套字段", () => {

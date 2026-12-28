@@ -172,14 +172,15 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
   resetDocument: (options) => {
     const themeStore = useThemeStore.getState();
     const allThemes = themeStore.getAllThemes();
+    const fallbackTheme = themeStore.getDefaultTheme?.().id ?? "default";
 
     // 验证主题是否存在
-    let targetTheme = options?.theme ?? "default";
+    let targetTheme = options?.theme ?? fallbackTheme;
 
     const themeExists = allThemes.some((t) => t.id === targetTheme);
     if (!themeExists) {
       console.warn(`Theme ${targetTheme} not found, falling back to default`);
-      targetTheme = "default";
+      targetTheme = fallbackTheme;
     }
 
     // 重置编辑器内容

@@ -250,7 +250,11 @@ export function useFileSystem(options: UseFileSystemOptions = {}) {
 
         setCurrentFile({ ...file, title: resolvedTitle });
         setMarkdown(parsed.body);
-        useThemeStore.getState().selectTheme(parsed.theme);
+        const themeState = useThemeStore.getState();
+        const targetThemeId = parsed.hasExplicitTheme
+          ? parsed.theme
+          : (themeState.getDefaultTheme?.().id ?? "default");
+        themeState.selectTheme(targetThemeId);
         setLastSavedContent(content);
         setIsDirty(false);
       } else {
@@ -513,8 +517,9 @@ export function useFileSystem(options: UseFileSystemOptions = {}) {
       const parsed = parseMarkdownFileContent(content);
       const fullContent = applyMarkdownFileMeta(content, {
         body: parsed.body,
-        theme: parsed.theme,
-        themeName: parsed.themeName,
+        ...(parsed.hasExplicitTheme
+          ? { theme: parsed.theme, themeName: parsed.themeName }
+          : {}),
         title: nextTitle,
       });
       const targetFileName = normalizeMarkdownFileName(nextTitle);

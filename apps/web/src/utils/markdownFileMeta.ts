@@ -3,6 +3,8 @@ export interface MarkdownFileMeta {
   theme: string;
   themeName: string;
   title?: string;
+  /** frontmatter 中是否显式指定了 theme */
+  hasExplicitTheme?: boolean;
 }
 
 export function stripMarkdownExtension(name: string): string {
@@ -106,6 +108,7 @@ export function parseMarkdownFileContent(content: string): MarkdownFileMeta {
       body: content,
       theme: "default",
       themeName: "默认主题",
+      hasExplicitTheme: false,
     };
   }
   const theme = parseFrontmatterValue(
@@ -122,6 +125,7 @@ export function parseMarkdownFileContent(content: string): MarkdownFileMeta {
     theme: theme || "default",
     themeName: themeName || "默认主题",
     title: title?.trim() || undefined,
+    hasExplicitTheme: Boolean(theme),
   };
 }
 

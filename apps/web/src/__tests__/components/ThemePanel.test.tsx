@@ -31,6 +31,7 @@ vi.mock("../../components/Theme/ThemeDesigner", async (importOriginal) => {
 
 describe("ThemePanel", () => {
   const mockSelectTheme = vi.fn();
+  const mockSetDefaultTheme = vi.fn();
   const mockCreateTheme = vi.fn();
   const mockUpdateTheme = vi.fn();
   const mockDeleteTheme = vi.fn();
@@ -84,8 +85,11 @@ describe("ThemePanel", () => {
         themeId: "default",
         themeName: "默认主题",
         customCSS: "",
+        defaultThemeId: null,
         customThemes: mockThemes.filter((theme) => !theme.isBuiltIn),
         selectTheme: mockSelectTheme,
+        setDefaultTheme: mockSetDefaultTheme,
+        getDefaultTheme: () => ({ id: "default", name: "默认主题", css: "" }),
         setCustomCSS: vi.fn(),
         getThemeCSS: vi.fn().mockReturnValue(""),
         getAllThemes: () => mockThemes,
@@ -292,5 +296,55 @@ describe("ThemePanel", () => {
       expect(nameInput).toHaveValue("新名称");
       expect(screen.getByRole("button", { name: "保存修改" })).toBeDisabled();
     });
+  });
+
+  it("supports setting and clearing default theme", () => {
+    const { rerender } = render(<ThemePanel open={true} onClose={() => {}} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "自定义主题" }));
+    fireEvent.click(screen.getByRole("button", { name: "设为默认" }));
+    expect(mockSetDefaultTheme).toHaveBeenCalledWith("custom1");
+
+    vi.mocked(useThemeStore).mockImplementation((selector) => {
+      const state = {
+        themeId: "default",
+        themeName: "默认主题",
+        customCSS: "",
+        defaultThemeId: "custom1",
+        customThemes: mockThemes.filter((theme) => !theme.isBuiltIn),
+        selectTheme: mockSelectTheme,
+        setDefaultTheme: mockSetDefaultTheme,
+        getDefaultTheme: () => ({
+          id: "custom1",
+          name: "自定义主题",
+          css: "body{}",
+        }),
+        setCustomCSS: vi.fn(),
+        getThemeCSS: vi.fn().mockReturnValue(""),
+        getAllThemes: () => mockThemes,
+        createTheme: mockCreateTheme,
+        updateTheme: mockUpdateTheme,
+        deleteTheme: mockDeleteTheme,
+        duplicateTheme: mockDuplicateTheme,
+        exportTheme: vi.fn(),
+        exportThemeCSS: vi.fn(),
+        importTheme: vi.fn().mockResolvedValue(true),
+        workspaceBackend: null,
+        workspaceId: null,
+        pendingLocalOnlyThemes: [],
+        workspaceFileBroken: false,
+        setWorkspaceThemeBackend: vi.fn(),
+        loadWorkspaceThemes: vi.fn().mockResolvedValue(undefined),
+        acceptPendingThemes: vi.fn(),
+        dismissPendingThemes: vi.fn(),
+        snoozePendingThemes: vi.fn(),
+      };
+      return selector(state);
+    });
+
+    rerender(<ThemePanel open={true} onClose={() => {}} />);
+    expect(screen.getByText("默认")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "取消默认" }));
+    expect(mockSetDefaultTheme).toHaveBeenCalledWith(null);
   });
 });

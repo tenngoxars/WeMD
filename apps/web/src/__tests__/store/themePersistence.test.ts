@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  loadMirrorDefaultThemeId,
   loadMirrorThemes,
   loadWorkspaceThemes,
   markWorkspaceReconciled,
   persistThemes,
+  saveMirrorDefaultThemeId,
   saveMirrorThemes,
 } from "../../store/themePersistence";
 import type {
@@ -178,5 +180,33 @@ describe("工作区主题持久化", () => {
       "主题文件格式不正确",
     );
     expect(backend.write).not.toHaveBeenCalled();
+  });
+
+  it("读写工作区主题文件时保留并同步 defaultThemeId", async () => {
+    const backend = createBackend(null);
+    const themes = [buildTheme("a")];
+
+    persistThemes(themes, backend, "w1", "a");
+    expect(loadMirrorDefaultThemeId()).toBe("a");
+    await vi.waitFor(() => expect(backend.current()?.defaultThemeId).toBe("a"));
+
+    const loaded = await loadWorkspaceThemes(backend);
+    expect(loaded.defaultThemeId).toBe("a");
+
+    persistThemes(themes, backend, "w1", null);
+    expect(loadMirrorDefaultThemeId()).toBeNull();
+    await vi.waitFor(() =>
+      expect(backend.current()?.defaultThemeId).toBeUndefined(),
+    );
+  });
+
+  it("仅本机设置了默认主题时也会触发首次写入工作区", async () => {
+    saveMirrorDefaultThemeId("academic-paper");
+    const backend = createBackend(null);
+
+    const result = await loadWorkspaceThemes(backend);
+
+    expect(result.defaultThemeId).toBe("academic-paper");
+    expect(result.needsFirstWrite).toBe(true);
   });
 });

@@ -210,7 +210,7 @@ describe("useFileSystem renameFile", () => {
     const adapter = {
       listFiles: vi.fn(async () => []),
       readFile: vi.fn(async () => markdownContent),
-      writeFile: vi.fn(async () => {}),
+      writeFile: vi.fn(async (_path: string, _content: string) => {}),
       renameFile: vi.fn(async () => {}),
       exists: vi.fn(async () => false),
     };
@@ -241,7 +241,7 @@ describe("useFileSystem renameFile", () => {
     const adapter = {
       listFiles: vi.fn(async () => []),
       readFile: vi.fn(async () => markdownContent),
-      writeFile: vi.fn(async () => {}),
+      writeFile: vi.fn(async (_path: string, _content: string) => {}),
       renameFile: vi.fn(async () => {}),
       exists: vi.fn(async () => true),
     };
@@ -260,5 +260,31 @@ describe("useFileSystem renameFile", () => {
     expect(adapter.renameFile).not.toHaveBeenCalled();
     expect(adapter.writeFile).not.toHaveBeenCalled();
     expect(mocks.toast.error).toHaveBeenCalledWith("文件名已存在");
+  });
+
+  it("重命名无 theme frontmatter 的外部文档时不会注入 theme: default", async () => {
+    const bareMarkdown = "# 外部草稿\n\n正文内容\n";
+    const adapter = {
+      listFiles: vi.fn(async () => []),
+      readFile: vi.fn(async () => bareMarkdown),
+      writeFile: vi.fn(async (_path: string, _content: string) => {}),
+      renameFile: vi.fn(async () => {}),
+      exists: vi.fn(async () => false),
+    };
+    mocks.storageContext.adapter = adapter;
+    mocks.storageContext.ready = true;
+    mocks.storageContext.type = "filesystem";
+    const file = { ...mocks.activeFile, path: "docs/外部草稿.md" };
+    mocks.fileStoreState.currentFile = file;
+
+    const { result } = renderHook(() => useFileSystem());
+
+    await act(async () => {
+      await result.current.updateFileTitle(file, "已改名草稿");
+    });
+
+    const writtenContent = adapter.writeFile.mock.calls[0]?.[1] as string;
+    expect(writtenContent).toContain('title: "已改名草稿"');
+    expect(writtenContent).not.toContain("theme:");
   });
 });

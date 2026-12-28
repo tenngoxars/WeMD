@@ -32,6 +32,7 @@ describe("FileSystemHistory", () => {
       themeId: "default",
       themeName: "默认主题",
       customCSS: "",
+      defaultThemeId: null,
     });
     useFileStore.setState({
       workspacePath: null,
@@ -181,6 +182,83 @@ title: "旧标题"
     const writtenContent = firstCall[1] as string;
     expect(writtenContent).toContain("theme: custom-green");
     expect(writtenContent).toContain('themeName: "森林绿"');
+  });
+
+  it("设置了自定义默认主题后，新建文章与打开无 frontmatter 文件均使用默认主题", async () => {
+    const contentMap = new Map<string, string>([
+      ["plain.md", "# 外部裸文档\n\n没有 frontmatter"],
+    ]);
+    const writeFile = vi.fn(async (path: string, content: string) => {
+      contentMap.set(path, content);
+    });
+    const readFile = vi.fn(async (path: string) => contentMap.get(path) || "");
+    const listFiles = vi.fn(
+      async (): Promise<FileItem[]> => [
+        {
+          path: "plain.md",
+          name: "plain.md",
+          updatedAt: new Date().toISOString(),
+          meta: { isDirectory: false, title: "外部裸文档" },
+        },
+      ],
+    );
+
+    useThemeStore.setState({
+      themeId: "default",
+      themeName: "默认主题",
+      customCSS: "",
+      defaultThemeId: "custom-green",
+      customThemes: [
+        {
+          id: "custom-green",
+          name: "森林绿",
+          css: "body { color: green; }",
+          isBuiltIn: false,
+          createdAt: "2026-01-01T00:00:00.000Z",
+          updatedAt: "2026-01-01T00:00:00.000Z",
+          editorMode: "css",
+        },
+      ],
+    });
+
+    const adapter: StorageAdapter = {
+      type: "filesystem",
+      name: "FileSystem Access",
+      ready: true,
+      supportsFolders: true,
+      init: async () => ({ ready: true }),
+      listFiles,
+      readFile,
+      writeFile,
+      deleteFile: async () => undefined,
+      renameFile: async () => undefined,
+      exists: async () => true,
+      teardown: async () => undefined,
+    };
+
+    render(<FileSystemHistory adapter={adapter} />);
+
+    // 1. 当前处于内置默认主题时新建文章，应直接使用自定义默认主题
+    fireEvent.click(screen.getByRole("button", { name: "新建文章" }));
+    await waitFor(() => {
+      expect(writeFile).toHaveBeenCalled();
+    });
+    const writtenContent = writeFile.mock.calls[0][1] as string;
+    expect(writtenContent).toContain("theme: custom-green");
+    expect(writtenContent).toContain('themeName: "森林绿"');
+
+    // 2. 切回内置默认主题后打开无 frontmatter 的外部 md，应自动应用默认自定义主题
+    act(() => {
+      useThemeStore.getState().selectTheme("default");
+    });
+    await waitFor(() => {
+      expect(screen.getByText("外部裸文档")).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByText("外部裸文档"));
+    await waitFor(() => {
+      expect(useThemeStore.getState().themeId).toBe("custom-green");
+    });
+    expect(useFileStore.getState().currentFile?.themeName).toBe("森林绿");
   });
 
   it("CRLF frontmatter 文件保存时不会重复生成 frontmatter 块", async () => {

@@ -10,6 +10,8 @@ import type { CustomTheme } from "./themes/builtInThemes";
 
 /** 沿用原 key：老用户已有数据天然成为镜像 */
 const MIRROR_KEY = "wemd-custom-themes";
+/** 显式默认主题的本机镜像 key */
+const DEFAULT_THEME_KEY = "wemd-default-theme-id";
 /** 记录本机已经比对过哪些工作区，避免重复询问 */
 const RECONCILED_KEY = "wemd-theme-reconciled-workspaces";
 
@@ -87,6 +89,36 @@ export const saveMirrorThemes = (themes: CustomTheme[]): void => {
   }
 };
 
+export const loadMirrorDefaultThemeId = (): string | null => {
+  const storage = getBrowserStorage();
+  if (!storage) return null;
+  try {
+    const stored = storage.getItem(DEFAULT_THEME_KEY);
+    if (!stored) return null;
+    const trimmed = stored.trim();
+    return trimmed || null;
+  } catch (error) {
+    console.error("加载默认主题失败:", error);
+    return null;
+  }
+};
+
+export const saveMirrorDefaultThemeId = (themeId: string | null): void => {
+  const storage = getBrowserStorage();
+  if (!storage) return;
+  try {
+    if (themeId) {
+      storage.setItem(DEFAULT_THEME_KEY, themeId);
+    } else if (typeof storage.removeItem === "function") {
+      storage.removeItem(DEFAULT_THEME_KEY);
+    } else {
+      storage.setItem(DEFAULT_THEME_KEY, "");
+    }
+  } catch (error) {
+    console.error("保存默认主题失败:", error);
+  }
+};
+
 const readReconciled = (): string[] => {
   const storage = getBrowserStorage();
   if (!storage) return [];
@@ -116,6 +148,8 @@ export interface WorkspaceThemeLoadResult {
   themes: CustomTheme[];
   /** 为空表示文件夹尚无主题文件，等首次保存主题时才创建 */
   workspaceId: string | null;
+  /** 工作区显式指定的默认主题 ID；未设置时为 null */
+  defaultThemeId: string | null;
   /** 只存在于本机、文件夹中没有的主题，等待用户决定是否加入 */
   pendingLocalOnly: CustomTheme[];
   /** 文件夹还没有主题文件，需要调用方把当前主题写进去 */
@@ -132,15 +166,17 @@ export const loadWorkspaceThemes = async (
   backend: WorkspaceThemeBackend,
 ): Promise<WorkspaceThemeLoadResult> => {
   const mirror = loadMirrorThemes();
+  const mirrorDefaultThemeId = loadMirrorDefaultThemeId();
   const file = await backend.read();
 
   if (!file) {
     return {
       themes: mirror,
       workspaceId: null,
+      defaultThemeId: mirrorDefaultThemeId,
       pendingLocalOnly: [],
-      // 本机没有自定义主题时不写文件，避免在从不使用主题的文件夹里凭空建目录
-      needsFirstWrite: mirror.length > 0,
+      // 本机无自定义主题且未设默认主题时不写文件，避免凭空建目录
+      needsFirstWrite: mirror.length > 0 || Boolean(mirrorDefaultThemeId),
     };
   }
 
@@ -153,6 +189,7 @@ export const loadWorkspaceThemes = async (
   return {
     themes,
     workspaceId: file.workspaceId,
+    defaultThemeId: file.defaultThemeId ?? null,
     pendingLocalOnly,
     needsFirstWrite: false,
   };
@@ -167,11 +204,21 @@ export const persistThemes = (
   themes: CustomTheme[],
   backend: WorkspaceThemeBackend | null,
   workspaceId: string | null,
+  defaultThemeId?: string | null,
 ): string | null => {
   saveMirrorThemes(themes);
+  const resolvedDefaultThemeId =
+    defaultThemeId === undefined ? loadMirrorDefaultThemeId() : defaultThemeId;
+  if (defaultThemeId !== undefined) {
+    saveMirrorDefaultThemeId(defaultThemeId);
+  }
   if (!backend) return null;
 
-  const file = buildWorkspaceThemeFile(themes, workspaceId ?? undefined);
+  const file = buildWorkspaceThemeFile(
+    themes,
+    workspaceId ?? undefined,
+    resolvedDefaultThemeId,
+  );
   void backend.write(file).catch((error) => {
     console.error("写入工作区主题失败:", error);
     toast.error("主题未能写入本地文件夹，已保存在本机，恢复访问后会重新写入");

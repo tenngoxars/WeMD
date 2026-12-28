@@ -2,6 +2,7 @@
 import { create } from "zustand";
 import {
   builtInThemes,
+  isThemeSelectable,
   type CustomTheme,
   type DesignerVariables,
 } from "./themes/builtInThemes";
@@ -16,7 +17,11 @@ import {
   createWorkspaceThemeSlice,
   type WorkspaceThemeSlice,
 } from "./themeWorkspaceActions";
-import { loadMirrorThemes, persistThemes } from "./themePersistence";
+import {
+  loadMirrorDefaultThemeId,
+  loadMirrorThemes,
+  persistThemes,
+} from "./themePersistence";
 
 // 深色模式 CSS 转换缓存
 const darkCssCache = new Map<string, string>();
@@ -84,11 +89,47 @@ const loadSelectedTheme = (): { id: string; name: string } | null => {
   }
 };
 
+const resolveValidDefaultThemeId = (
+  candidate: string | null | undefined,
+  customThemes: CustomTheme[],
+): string | null => {
+  if (!candidate) return null;
+  const matched = [...builtInThemes, ...customThemes].find(
+    (t) => t.id === candidate,
+  );
+  return matched && isThemeSelectable(matched) ? candidate : null;
+};
+
+const resolveFallbackTheme = (
+  defaultThemeId: string | null,
+  customThemes: CustomTheme[],
+): { id: string; name: string; css: string } => {
+  if (defaultThemeId) {
+    const matched = [...builtInThemes, ...customThemes].find(
+      (t) => t.id === defaultThemeId,
+    );
+    if (matched) {
+      return { id: matched.id, name: matched.name, css: matched.css };
+    }
+  }
+  return { id: "default", name: "默认主题", css: "" };
+};
+
+const initialMirrorThemes = loadMirrorThemes();
+const initialDefaultThemeId = resolveValidDefaultThemeId(
+  loadMirrorDefaultThemeId(),
+  initialMirrorThemes,
+);
+const initialFallbackTheme = resolveFallbackTheme(
+  initialDefaultThemeId,
+  initialMirrorThemes,
+);
+
 // 初始化选中的主题（验证存在性）
 const initialSelectedTheme = (() => {
   const saved = loadSelectedTheme();
   if (!saved) return null;
-  const allThemes = [...builtInThemes, ...loadMirrorThemes()];
+  const allThemes = [...builtInThemes, ...initialMirrorThemes];
   const exists = allThemes.some((t) => t.id === saved.id);
   return exists ? saved : null;
 })();
@@ -101,12 +142,17 @@ export interface ThemeStore extends WorkspaceThemeSlice {
   themeId: string;
   themeName: string;
   customCSS: string;
+  /** 显式设置的默认主题 ID；null 表示未固定，新建文章沿用当前主题 */
+  defaultThemeId: string | null;
 
   // 自定义主题列表
   customThemes: CustomTheme[];
 
   // 主题操作
   selectTheme: (themeId: string) => void;
+  setDefaultTheme: (themeId: string | null) => void;
+  /** 解析当前有效的兜底主题（优先 defaultThemeId，否则内置 default） */
+  getDefaultTheme: () => { id: string; name: string; css: string };
   setCustomCSS: (css: string) => void;
   getThemeCSS: (themeId: string, darkMode?: boolean) => string;
 
@@ -139,12 +185,22 @@ export interface ThemeStore extends WorkspaceThemeSlice {
 
 export const useThemeStore = create<ThemeStore>((set, get) => {
   // 文件夹首次生成主题文件时才产生 workspaceId，写入后需要回填
-  const persist = (themes: CustomTheme[]) => {
-    const { workspaceBackend, workspaceId, workspaceFileBroken } = get();
+  const persist = (
+    themes: CustomTheme[],
+    nextDefaultThemeId?: string | null,
+  ) => {
+    const {
+      workspaceBackend,
+      workspaceId,
+      workspaceFileBroken,
+      defaultThemeId,
+    } = get();
+    const targetDefault =
+      nextDefaultThemeId !== undefined ? nextDefaultThemeId : defaultThemeId;
     // 文件夹主题文件损坏时只更新镜像，避免以新 workspaceId 盲写覆盖损坏文件
     const nextWorkspaceId = workspaceFileBroken
-      ? persistThemes(themes, null, null)
-      : persistThemes(themes, workspaceBackend, workspaceId);
+      ? persistThemes(themes, null, null, targetDefault)
+      : persistThemes(themes, workspaceBackend, workspaceId, targetDefault);
     if (nextWorkspaceId && nextWorkspaceId !== workspaceId) {
       set({ workspaceId: nextWorkspaceId });
     }
@@ -155,11 +211,14 @@ export const useThemeStore = create<ThemeStore>((set, get) => {
       persist,
       clearDarkCssCache,
       saveSelectedTheme,
+      resolveValidDefaultThemeId,
+      resolveFallbackTheme,
     }),
-    themeId: initialSelectedTheme?.id ?? "default",
-    themeName: initialSelectedTheme?.name ?? "默认主题",
+    themeId: initialSelectedTheme?.id ?? initialFallbackTheme.id,
+    themeName: initialSelectedTheme?.name ?? initialFallbackTheme.name,
     customCSS: "",
-    customThemes: loadMirrorThemes(),
+    defaultThemeId: initialDefaultThemeId,
+    customThemes: initialMirrorThemes,
 
     selectTheme: (themeId: string) => {
       const allThemes = get().getAllThemes();
@@ -173,6 +232,27 @@ export const useThemeStore = create<ThemeStore>((set, get) => {
         });
         saveSelectedTheme(theme.id, theme.name);
       }
+    },
+
+    setDefaultTheme: (themeId: string | null) => {
+      const state = get();
+      if (!themeId) {
+        set({ defaultThemeId: null });
+        persist(state.customThemes, null);
+        return;
+      }
+      const target = state.getAllThemes().find((t) => t.id === themeId);
+      if (!target || !isThemeSelectable(target)) {
+        toast.error("该主题不可设为默认主题");
+        return;
+      }
+      set({ defaultThemeId: themeId });
+      persist(state.customThemes, themeId);
+    },
+
+    getDefaultTheme: () => {
+      const state = get();
+      return resolveFallbackTheme(state.defaultThemeId, state.customThemes);
     },
 
     setCustomCSS: (css: string) => {
@@ -298,18 +378,27 @@ export const useThemeStore = create<ThemeStore>((set, get) => {
       }
 
       const nextCustomThemes = state.customThemes.filter((t) => t.id !== id);
-      persist(nextCustomThemes);
+      const nextDefaultThemeId =
+        state.defaultThemeId === id ? null : state.defaultThemeId;
+      persist(nextCustomThemes, nextDefaultThemeId);
       clearDarkCssCache();
-      set({ customThemes: nextCustomThemes });
+      set({
+        customThemes: nextCustomThemes,
+        defaultThemeId: nextDefaultThemeId,
+      });
 
-      // 如果删除的是当前主题，切换到默认
+      // 如果删除的是当前主题，切换到有效默认主题或内置默认
       if (state.themeId === id) {
+        const fallback = resolveFallbackTheme(
+          nextDefaultThemeId,
+          nextCustomThemes,
+        );
         set({
-          themeId: "default",
-          themeName: "默认主题",
-          customCSS: "",
+          themeId: fallback.id,
+          themeName: fallback.name,
+          customCSS: fallback.id === "default" ? "" : fallback.css,
         });
-        saveSelectedTheme("default", "默认主题");
+        saveSelectedTheme(fallback.id, fallback.name);
       }
     },
 

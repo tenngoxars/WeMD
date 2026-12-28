@@ -4,6 +4,7 @@ import type { ThemeStore } from "./themeStore";
 import type { CustomTheme } from "./themes/builtInThemes";
 import type { WorkspaceThemeBackend } from "../services/theme/themeStorageBackend";
 import {
+  loadMirrorDefaultThemeId,
   loadMirrorThemes,
   loadWorkspaceThemes,
   markWorkspaceReconciled,
@@ -29,9 +30,17 @@ export interface WorkspaceThemeSlice {
 
 interface SliceDeps {
   /** 主题统一写入入口（内存/镜像/文件夹），由 store 注入以回填 workspaceId */
-  persist: (themes: CustomTheme[]) => void;
+  persist: (themes: CustomTheme[], defaultThemeId?: string | null) => void;
   clearDarkCssCache: () => void;
   saveSelectedTheme: (themeId: string, themeName: string) => void;
+  resolveValidDefaultThemeId: (
+    candidate: string | null | undefined,
+    customThemes: CustomTheme[],
+  ) => string | null;
+  resolveFallbackTheme: (
+    defaultThemeId: string | null,
+    customThemes: CustomTheme[],
+  ) => { id: string; name: string; css: string };
 }
 
 type SliceSet = (partial: Partial<ThemeStore>) => void;
@@ -42,7 +51,13 @@ export const createWorkspaceThemeSlice = (
   get: SliceGet,
   deps: SliceDeps,
 ): WorkspaceThemeSlice => {
-  const { persist, clearDarkCssCache, saveSelectedTheme } = deps;
+  const {
+    persist,
+    clearDarkCssCache,
+    saveSelectedTheme,
+    resolveValidDefaultThemeId,
+    resolveFallbackTheme,
+  } = deps;
 
   return {
     workspaceBackend: null,
@@ -58,13 +73,22 @@ export const createWorkspaceThemeSlice = (
         workspaceFileBroken: false,
       });
       if (!backend) {
-        set({ customThemes: loadMirrorThemes(), pendingLocalOnlyThemes: [] });
+        const mirrorThemes = loadMirrorThemes();
+        set({
+          customThemes: mirrorThemes,
+          defaultThemeId: resolveValidDefaultThemeId(
+            loadMirrorDefaultThemeId(),
+            mirrorThemes,
+          ),
+          pendingLocalOnlyThemes: [],
+        });
       }
     },
 
     loadWorkspaceThemes: async () => {
       const backend = get().workspaceBackend;
       if (!backend) return;
+      const initialDefaultThemeId = get().defaultThemeId;
 
       let result;
       try {
@@ -85,19 +109,45 @@ export const createWorkspaceThemeSlice = (
       set({ workspaceFileBroken: false });
 
       if (result.needsFirstWrite) {
-        // 用读取完成时的最新主题写入文件夹，读取期间新建的主题不会被覆盖
+        // 用读取完成时的最新主题与默认主题写入文件夹，避免覆盖读取期间的新建或取消操作
         const themesToWrite = get().customThemes.length
           ? get().customThemes
           : result.themes;
-        set({ customThemes: themesToWrite, pendingLocalOnlyThemes: [] });
-        persist(themesToWrite);
+        const currentDefault = get().defaultThemeId;
+        const latestDefault =
+          currentDefault !== initialDefaultThemeId
+            ? currentDefault
+            : (currentDefault ?? result.defaultThemeId);
+        const defaultToWrite = resolveValidDefaultThemeId(
+          latestDefault,
+          themesToWrite,
+        );
+        if (themesToWrite.length === 0 && !defaultToWrite) {
+          set({
+            customThemes: [],
+            defaultThemeId: null,
+            pendingLocalOnlyThemes: [],
+          });
+          return;
+        }
+        set({
+          customThemes: themesToWrite,
+          defaultThemeId: defaultToWrite,
+          pendingLocalOnlyThemes: [],
+        });
+        persist(themesToWrite, defaultToWrite);
         const newWorkspaceId = get().workspaceId;
         if (newWorkspaceId) markWorkspaceReconciled(newWorkspaceId);
         return;
       }
 
+      const nextDefaultThemeId = resolveValidDefaultThemeId(
+        result.defaultThemeId,
+        result.themes,
+      );
       set({
         customThemes: result.themes,
+        defaultThemeId: nextDefaultThemeId,
         workspaceId: result.workspaceId,
         pendingLocalOnlyThemes: result.pendingLocalOnly,
       });
@@ -108,8 +158,16 @@ export const createWorkspaceThemeSlice = (
         .getAllThemes()
         .some((item) => item.id === state.themeId);
       if (!exists) {
-        set({ themeId: "default", themeName: "默认主题", customCSS: "" });
-        saveSelectedTheme("default", "默认主题");
+        const fallback = resolveFallbackTheme(
+          nextDefaultThemeId,
+          result.themes,
+        );
+        set({
+          themeId: fallback.id,
+          themeName: fallback.name,
+          customCSS: fallback.id === "default" ? "" : fallback.css,
+        });
+        saveSelectedTheme(fallback.id, fallback.name);
       }
     },
 

@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useThemeStore } from "../../store/themeStore";
-import { saveMirrorThemes } from "../../store/themePersistence";
+import {
+  loadMirrorDefaultThemeId,
+  saveMirrorDefaultThemeId,
+  saveMirrorThemes,
+} from "../../store/themePersistence";
 import type {
   WorkspaceThemeBackend,
   WorkspaceThemeFile,
@@ -37,6 +41,7 @@ const resetStore = () => {
     themeId: "default",
     themeName: "默认主题",
     customCSS: "",
+    defaultThemeId: null,
     customThemes: [],
     workspaceBackend: null,
     workspaceId: null,
@@ -294,6 +299,124 @@ describe("themeStore 工作区接入", () => {
 
     useThemeStore.getState().deleteTheme("missing");
 
+    expect(toast.error).toHaveBeenCalled();
+  });
+
+  it("设置与取消默认主题会同步写入工作区文件", async () => {
+    const backend = createBackend({
+      version: 1,
+      workspaceId: "w1",
+      themes: [buildTheme("remote")],
+    });
+    useThemeStore.getState().setWorkspaceThemeBackend(backend);
+    await useThemeStore.getState().loadWorkspaceThemes();
+
+    useThemeStore.getState().setDefaultTheme("remote");
+    expect(useThemeStore.getState().defaultThemeId).toBe("remote");
+    expect(useThemeStore.getState().getDefaultTheme().id).toBe("remote");
+    await vi.waitFor(() =>
+      expect(backend.current()?.defaultThemeId).toBe("remote"),
+    );
+
+    useThemeStore.getState().setDefaultTheme(null);
+    expect(useThemeStore.getState().defaultThemeId).toBeNull();
+    expect(useThemeStore.getState().getDefaultTheme().id).toBe("default");
+    await vi.waitFor(() =>
+      expect(backend.current()?.defaultThemeId).toBeUndefined(),
+    );
+  });
+
+  it("加载工作区时恢复有效默认主题，当前主题失效时优先回落到默认主题", async () => {
+    useThemeStore.setState({
+      themeId: "custom-old",
+      themeName: "旧主题",
+      customCSS: "#wemd { color: red; }",
+    });
+    const backend = createBackend({
+      version: 1,
+      workspaceId: "w1",
+      themes: [buildTheme("remote")],
+      defaultThemeId: "remote",
+    });
+
+    useThemeStore.getState().setWorkspaceThemeBackend(backend);
+    await useThemeStore.getState().loadWorkspaceThemes();
+
+    expect(useThemeStore.getState().defaultThemeId).toBe("remote");
+    expect(useThemeStore.getState().themeId).toBe("remote");
+  });
+
+  it("删除设为默认的自定义主题时自动清除默认主题并写盘", async () => {
+    const backend = createBackend({
+      version: 1,
+      workspaceId: "w1",
+      themes: [buildTheme("remote")],
+      defaultThemeId: "remote",
+    });
+    useThemeStore.getState().setWorkspaceThemeBackend(backend);
+    await useThemeStore.getState().loadWorkspaceThemes();
+    useThemeStore.getState().selectTheme("remote");
+
+    useThemeStore.getState().deleteTheme("remote");
+
+    expect(useThemeStore.getState().defaultThemeId).toBeNull();
+    expect(useThemeStore.getState().themeId).toBe("default");
+    await vi.waitFor(() =>
+      expect(backend.current()?.defaultThemeId).toBeUndefined(),
+    );
+  });
+
+  it("加载已有工作区不会覆盖本机浏览器模式的默认主题镜像", async () => {
+    saveMirrorThemes([buildTheme("browser-custom")]);
+    saveMirrorDefaultThemeId("browser-custom");
+
+    const backend = createBackend({
+      version: 1,
+      workspaceId: "w1",
+      themes: [buildTheme("remote")],
+    });
+    useThemeStore.getState().setWorkspaceThemeBackend(backend);
+    await useThemeStore.getState().loadWorkspaceThemes();
+
+    expect(useThemeStore.getState().defaultThemeId).toBeNull();
+    expect(loadMirrorDefaultThemeId()).toBe("browser-custom");
+
+    // 切回浏览器模式后恢复本机镜像默认主题
+    useThemeStore.getState().setWorkspaceThemeBackend(null);
+    expect(useThemeStore.getState().defaultThemeId).toBe("browser-custom");
+  });
+
+  it("首次加载读取期间取消默认主题不会被旧镜像复活", async () => {
+    saveMirrorDefaultThemeId("academic-paper");
+    useThemeStore.setState({ defaultThemeId: "academic-paper" });
+
+    let releaseRead!: () => void;
+    const pendingRead = new Promise<null>((resolve) => {
+      releaseRead = () => resolve(null);
+    });
+    const backend = {
+      read: vi.fn(async () => pendingRead),
+      write: vi.fn(async (_data: WorkspaceThemeFile) => undefined),
+    } satisfies WorkspaceThemeBackend;
+
+    useThemeStore.getState().setWorkspaceThemeBackend(backend);
+    const loading = useThemeStore.getState().loadWorkspaceThemes();
+
+    // 读取期间用户取消默认主题
+    useThemeStore.getState().setDefaultTheme(null);
+    releaseRead();
+    await loading;
+
+    expect(useThemeStore.getState().defaultThemeId).toBeNull();
+    expect(loadMirrorDefaultThemeId()).toBeNull();
+  });
+
+  it("禁止将不可选的历史兼容内置主题设为默认主题", async () => {
+    const toast = (await import("react-hot-toast")).default;
+
+    useThemeStore.getState().setDefaultTheme("bauhaus");
+
+    expect(useThemeStore.getState().defaultThemeId).toBeNull();
     expect(toast.error).toHaveBeenCalled();
   });
 });

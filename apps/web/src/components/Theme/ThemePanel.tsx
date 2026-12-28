@@ -45,7 +45,9 @@ const areDesignerVariablesEqual = (
 
 export function ThemePanel({ open, onClose }: ThemePanelProps) {
   const theme = useThemeStore((state) => state.themeId);
+  const defaultThemeId = useThemeStore((state) => state.defaultThemeId);
   const selectTheme = useThemeStore((state) => state.selectTheme);
+  const setDefaultTheme = useThemeStore((state) => state.setDefaultTheme);
   const createTheme = useThemeStore((state) => state.createTheme);
   const updateTheme = useThemeStore((state) => state.updateTheme);
   const deleteTheme = useThemeStore((state) => state.deleteTheme);
@@ -493,10 +495,23 @@ export function ThemePanel({ open, onClose }: ThemePanelProps) {
   const handleConfirmDelete = () => {
     if (!isCustomTheme) return;
     deleteTheme(selectedThemeId);
-    selectTheme("default");
-    applySelectTheme("default");
+    const fallbackId =
+      useThemeStore.getState?.()?.getDefaultTheme?.().id ?? "default";
+    selectTheme(fallbackId);
+    applySelectTheme(fallbackId);
     setShowDeleteConfirm(false);
     toast.success("主题已删除");
+  };
+
+  const handleToggleDefault = () => {
+    if (!selectedTheme) return;
+    if (defaultThemeId === selectedTheme.id) {
+      setDefaultTheme(null);
+      toast.success("已取消默认主题");
+      return;
+    }
+    setDefaultTheme(selectedTheme.id);
+    toast.success(`已将「${selectedTheme.name}」设为默认主题`);
   };
 
   const handleDuplicate = () => {
@@ -554,6 +569,7 @@ export function ThemePanel({ open, onClose }: ThemePanelProps) {
       customThemes={customThemes}
       selectedTheme={selectedTheme}
       selectedThemeId={selectedThemeId}
+      defaultThemeId={defaultThemeId}
       isCustomTheme={isCustomTheme}
       isCreating={isCreating}
       creationStep={creationStep}
@@ -597,6 +613,7 @@ export function ThemePanel({ open, onClose }: ThemePanelProps) {
       onSaveAndContinueUnsaved={handleConfirmSaveAndContinue}
       onCancelCreate={handleCancelCreate}
       onDuplicate={handleDuplicate}
+      onToggleDefault={handleToggleDefault}
       onToggleExportMenu={() => setExportMenuOpen((prev) => !prev)}
       onExportJson={() => {
         exportTheme(selectedThemeId);
