@@ -23,7 +23,9 @@ export function countWords(markdown: string): number {
 
     // 移除加粗、斜体、删除线、高亮等格式标记
     text = text.replace(/(\*\*|__)(.*?)\1/g, '$2');
-    text = text.replace(/(\*|_)(.*?)\1/g, '$2');
+    text = text.replace(/\*(.*?)\*/g, '$1');
+    // 下划线斜体只在词边界生效，snake_case_name 中的下划线是正文
+    text = text.replace(/(^|[^\p{L}\p{N}_])_(.*?)_(?![\p{L}\p{N}])/gu, '$1$2');
     text = text.replace(/~~(.*?)~~/g, '$1');
     text = text.replace(/==(.*?)==/g, '$1');
 
