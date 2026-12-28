@@ -80,7 +80,7 @@ function replaceFrontmatterLine(
 ): string {
   const lineEnding = detectLineEnding(raw);
   const lines = raw ? raw.split(/\r?\n/) : [];
-  const regex = new RegExp(`^\\s*${key}\\s*:`);
+  const regex = new RegExp(`^${key}[ \\t]*:`);
   const index = lines.findIndex((line) => regex.test(line));
   const line = `${key}: ${value}`;
   if (index >= 0) {
@@ -94,7 +94,7 @@ function replaceFrontmatterLine(
 function removeFrontmatterLine(raw: string, key: string): string {
   if (!raw) return "";
   const lineEnding = detectLineEnding(raw);
-  const regex = new RegExp(`^\\s*${key}\\s*:`);
+  const regex = new RegExp(`^${key}[ \\t]*:`);
   const lines = raw.split(/\r?\n/).filter((line) => !regex.test(line));
   return lines.join(lineEnding);
 }
@@ -108,11 +108,15 @@ export function parseMarkdownFileContent(content: string): MarkdownFileMeta {
       themeName: "默认主题",
     };
   }
-  const theme = parseFrontmatterValue(frontmatter.match(/theme:\s*(.+)/)?.[1]);
-  const themeName = parseFrontmatterValue(
-    frontmatter.match(/themeName:\s*(.+)/)?.[1],
+  const theme = parseFrontmatterValue(
+    frontmatter.match(/^theme[ \t]*:[ \t]*(.*)$/m)?.[1],
   );
-  const title = parseFrontmatterValue(frontmatter.match(/title:\s*(.+)/)?.[1]);
+  const themeName = parseFrontmatterValue(
+    frontmatter.match(/^themeName[ \t]*:[ \t]*(.*)$/m)?.[1],
+  );
+  const title = parseFrontmatterValue(
+    frontmatter.match(/^title[ \t]*:[ \t]*(.*)$/m)?.[1],
+  );
   return {
     body,
     theme: theme || "default",
