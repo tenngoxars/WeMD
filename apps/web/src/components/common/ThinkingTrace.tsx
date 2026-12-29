@@ -35,7 +35,7 @@ export function ThinkingTrace({
 
       <div className="thinking-trace-shell">
         <div className="thinking-trace-clip">
-          <div className="thinking-trace-body">{text}</div>
+          {open && <div className="thinking-trace-body">{text}</div>}
         </div>
       </div>
     </div>

@@ -25,6 +25,7 @@ interface ExportDropdownProps {
   onChange: (value: string) => void;
   ariaLabel: string;
   disabled?: boolean;
+  menuClassName?: string;
 }
 
 interface MenuPosition {
@@ -43,6 +44,7 @@ export function ExportDropdown({
   onChange,
   ariaLabel,
   disabled = false,
+  menuClassName,
 }: ExportDropdownProps) {
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -209,7 +211,7 @@ export function ExportDropdown({
         createPortal(
           <div
             ref={menuRef}
-            className="export-select-menu"
+            className={`export-select-menu${menuClassName ? ` ${menuClassName}` : ""}`}
             role="listbox"
             aria-label={ariaLabel}
             style={{

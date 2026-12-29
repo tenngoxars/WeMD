@@ -1,6 +1,13 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
-import { Lightbulb, ScanText } from "lucide-react";
+import { BookImage, Lightbulb, ScanText } from "lucide-react";
 import toast from "react-hot-toast";
 
 import {
@@ -18,6 +25,10 @@ import { useActiveArticleKey } from "../../../hooks/useActiveArticleKey";
 import { useClickOutside } from "../../../hooks/useClickOutside";
 import { AiTitlePanel } from "./AiTitlePanel";
 import "./AiOptimize.css";
+
+const AiCoverModal = lazy(() =>
+  import("./AiCoverModal").then((m) => ({ default: m.AiCoverModal })),
+);
 import {
   computeFloatingPanelBox,
   type FloatingPanelBox,
@@ -41,6 +52,8 @@ export function AiOptimizeButtons() {
     : (history.find((entry) => entry.id === activeId)?.title ?? "");
   const [ready, setReady] = useState(() => isAiRewriteReady());
   const [open, setOpen] = useState<PanelId | null>(null);
+  const [coverOpen, setCoverOpen] = useState(false);
+  const [coverMounted, setCoverMounted] = useState(false);
   const [titleRunId, setTitleRunId] = useState(0);
   const [titleRunMarkdown, setTitleRunMarkdown] = useState(markdown);
   const [mounted, setMounted] = useState<Record<PanelId, boolean>>({
@@ -64,6 +77,8 @@ export function AiOptimizeButtons() {
     setMountedArticleKey(articleKey);
     setMounted({ title: false });
     setOpen(null);
+    setCoverOpen(false);
+    setCoverMounted(false);
     closeScorePanel();
   }, [articleKey, closeScorePanel, mountedArticleKey]);
 
@@ -198,6 +213,32 @@ export function AiOptimizeButtons() {
       >
         <Lightbulb size={16} />
       </button>
+
+      <button
+        className={`md-toolbar-btn ${coverOpen ? "active" : ""}`}
+        disabled={!ready}
+        aria-label={tooltip("做封面")}
+        data-tooltip={tooltip("做封面")}
+        onClick={() => {
+          closeTitle();
+          setCoverMounted(true);
+          setCoverOpen(true);
+        }}
+      >
+        <BookImage size={16} />
+      </button>
+
+      {coverMounted && mountedArticleKey === articleKey && (
+        <Suspense fallback={null}>
+          <AiCoverModal
+            key={articleKey}
+            articleKey={articleKey}
+            fallbackTitle={currentTitle}
+            open={coverOpen}
+            onClose={() => setCoverOpen(false)}
+          />
+        </Suspense>
+      )}
 
       {mountedArticleKey === articleKey &&
         mounted.title &&

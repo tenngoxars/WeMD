@@ -67,7 +67,7 @@ export function AiSettings({ onClose }: AiSettingsProps) {
 
   const handleToggle = (enabled: boolean) => {
     persist({ ...saved, enabled });
-    toast.success(enabled ? "AI 优化已启用" : "AI 优化已关闭");
+    toast.success(enabled ? "AI 功能已启用" : "AI 功能已关闭");
   };
 
   const handleProviderChange = (provider: AiProviderId) => {
@@ -120,9 +120,7 @@ export function AiSettings({ onClose }: AiSettingsProps) {
 
   const handleSave = () => {
     const complete = commit();
-    toast.success(
-      complete ? "AI 优化设置已保存" : "已保存，填写 API Key 后可启用",
-    );
+    toast.success(complete ? "AI 设置已保存" : "已保存，填写 API Key 后可启用");
     // 先让按钮把"存好了"演完再关窗，直接关掉会让人怀疑有没有生效
     setSavedFeedback(true);
     closeTimerRef.current = window.setTimeout(() => {
@@ -135,9 +133,9 @@ export function AiSettings({ onClose }: AiSettingsProps) {
     <div className="ai-settings">
       <div className="ai-settings-toggle">
         <div className="ai-toggle-row">
-          <span className="ai-toggle-title">启用 AI 优化</span>
+          <span className="ai-toggle-title">启用 AI 功能</span>
           <Switch
-            label="启用 AI 优化"
+            label="启用 AI 功能"
             checked={saved.enabled}
             disabled={!canToggle}
             onChange={handleToggle}

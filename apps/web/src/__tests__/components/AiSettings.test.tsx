@@ -53,7 +53,7 @@ describe("AI 改写设置", () => {
 
   it("未保存前开关不可用", () => {
     render(<AiSettings />);
-    const toggle = screen.getByRole("switch", { name: "启用 AI 优化" });
+    const toggle = screen.getByRole("switch", { name: "启用 AI 功能" });
     expect(toggle).toBeDisabled();
     expect(screen.getByText("填写 API Key 并保存后可启用")).toBeInTheDocument();
   });
@@ -61,7 +61,7 @@ describe("AI 改写设置", () => {
   it("填 Key 但未保存时开关仍不可用", () => {
     render(<AiSettings />);
     typeInto("API Key", "sk-test");
-    expect(screen.getByRole("switch", { name: "启用 AI 优化" })).toBeDisabled();
+    expect(screen.getByRole("switch", { name: "启用 AI 功能" })).toBeDisabled();
   });
 
   it("保存后自动开启，避免填了却没反应", () => {
@@ -69,7 +69,7 @@ describe("AI 改写设置", () => {
     typeInto("API Key", "sk-test");
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
 
-    const toggle = screen.getByRole("switch", { name: "启用 AI 优化" });
+    const toggle = screen.getByRole("switch", { name: "启用 AI 功能" });
     expect(toggle).toBeEnabled();
     expect(toggle).toHaveAttribute("aria-checked", "true");
     expect(getAiConfig().enabled).toBe(true);
@@ -80,7 +80,7 @@ describe("AI 改写设置", () => {
     typeInto("API Key", "sk-test");
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
 
-    fireEvent.click(screen.getByRole("switch", { name: "启用 AI 优化" }));
+    fireEvent.click(screen.getByRole("switch", { name: "启用 AI 功能" }));
     expect(getAiConfig().enabled).toBe(false);
     expect(getAiConfig().apiKey).toBe("sk-test");
   });
@@ -129,7 +129,7 @@ describe("AI 改写设置", () => {
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "保存" })).toBeEnabled(),
     );
-    fireEvent.click(screen.getByRole("switch", { name: "启用 AI 优化" }));
+    fireEvent.click(screen.getByRole("switch", { name: "启用 AI 功能" }));
 
     typeInto("模型", "deepseek-reasoner");
     fireEvent.click(screen.getByRole("button", { name: "保存" }));

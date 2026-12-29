@@ -200,7 +200,7 @@ export function Header({ onExportLongImage }: HeaderProps) {
               className="header-nav-button"
               onClick={() => setShowAiModal(true)}
             >
-              AI 优化
+              AI 设置
             </button>
           </nav>
         </div>
@@ -287,8 +287,8 @@ export function Header({ onExportLongImage }: HeaderProps) {
       <Modal
         open={showAiModal}
         onClose={() => setShowAiModal(false)}
-        title="AI 优化"
-        description="配置模型后，在编辑器中选中文字即可润色、精简或改写"
+        title="AI 设置"
+        description="配置模型后，可使用改写、全文审阅、起标题与做封面功能"
       >
         <Suspense
           fallback={
