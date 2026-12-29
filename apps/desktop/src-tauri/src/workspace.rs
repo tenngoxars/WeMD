@@ -185,6 +185,11 @@ pub fn theme_file(workspace: &Path) -> PathBuf {
     workspace.join(".wemd").join("themes.json")
 }
 
+/// 内容片段存放在工作区 .wemd/snippets.json，路径由工作区推导，不接受外部参数
+pub fn snippet_file(workspace: &Path) -> PathBuf {
+    workspace.join(".wemd").join("snippets.json")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

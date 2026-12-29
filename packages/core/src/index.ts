@@ -7,6 +7,11 @@ export {
 } from "./wechatDarkMode";
 export * from "./MarkdownFormatter";
 export {
+  countArticleWords,
+  estimateReadMinutes,
+  type ArticleVarsEnv,
+} from "./plugins/markdown-it-article-vars";
+export {
   renderSvgMotionHtml,
   resolveSvgMotionPalette,
   type SvgMotionPalette,

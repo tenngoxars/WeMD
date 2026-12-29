@@ -1,4 +1,11 @@
-import { useRef, useState, useEffect, useLayoutEffect } from "react";
+import {
+  lazy,
+  Suspense,
+  useRef,
+  useState,
+  useEffect,
+  useLayoutEffect,
+} from "react";
 import {
   Heading,
   List,
@@ -38,14 +45,31 @@ import { SyntaxHelpPopover } from "./SyntaxHelpPopover";
 import { AiOptimizeButtons } from "./AiOptimize/AiOptimizeButtons";
 import { FormatMenu } from "./FormatMenu";
 import { ToolbarCompactMenu } from "./ToolbarCompactMenu";
-import { SvgMotionModal } from "./SvgMotionModal";
+import { SnippetDropdown } from "./Snippets/SnippetDropdown";
+import type { Snippet } from "../../services/snippets/snippetTypes";
 import "./Toolbar.css";
+
+const SvgMotionModal = lazy(() =>
+  import("./SvgMotionModal").then((m) => ({ default: m.SvgMotionModal })),
+);
 
 interface ToolbarProps {
   onInsert: (prefix: string, suffix: string, placeholder: string) => void;
+  onInsertSnippet?: (snippet: Snippet) => void;
+  onSaveSelectionAsSnippet?: () => void;
+  onOpenSnippetManager?: (editId?: string) => void;
+  onSaveMotionAsSnippet?: (markdownBlock: string, defaultName: string) => void;
+  getSelectedText?: () => string;
 }
 
-export function Toolbar({ onInsert }: ToolbarProps) {
+export function Toolbar({
+  onInsert,
+  onInsertSnippet,
+  onSaveSelectionAsSnippet,
+  onOpenSnippetManager,
+  onSaveMotionAsSnippet,
+  getSelectedText,
+}: ToolbarProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const [showMermaidMenu, setShowMermaidMenu] = useState(false);
@@ -54,6 +78,7 @@ export function Toolbar({ onInsert }: ToolbarProps) {
   const [showListMenu, setShowListMenu] = useState(false);
   const [showImageLayoutMenu, setShowImageLayoutMenu] = useState(false);
   const [showMotionMenu, setShowMotionMenu] = useState(false);
+  const [showSnippetMenu, setShowSnippetMenu] = useState(false);
   const [showMotionModal, setShowMotionModal] = useState(false);
   const mermaidMenuRef = useRef<HTMLDivElement>(null);
   const headingMenuRef = useRef<HTMLDivElement>(null);
@@ -184,6 +209,7 @@ export function Toolbar({ onInsert }: ToolbarProps) {
         setShowListMenu(false);
         setShowImageLayoutMenu(false);
         setShowMotionMenu(false);
+        setShowSnippetMenu(false);
       }
       return next;
     });
@@ -277,6 +303,7 @@ export function Toolbar({ onInsert }: ToolbarProps) {
               setShowMermaidMenu(false);
               setShowImageLayoutMenu(false);
               setShowMotionMenu(false);
+              setShowSnippetMenu(false);
             }}
             data-tooltip="标题"
           >
@@ -310,6 +337,7 @@ export function Toolbar({ onInsert }: ToolbarProps) {
               setShowMermaidMenu(false);
               setShowImageLayoutMenu(false);
               setShowMotionMenu(false);
+              setShowSnippetMenu(false);
             }}
             data-tooltip="列表"
           >
@@ -435,6 +463,7 @@ export function Toolbar({ onInsert }: ToolbarProps) {
               setShowMermaidMenu(false);
               setShowMermaidMore(false);
               setShowMotionMenu(false);
+              setShowSnippetMenu(false);
             }}
             aria-label="图片排版"
             data-tooltip="图片排版"
@@ -474,6 +503,7 @@ export function Toolbar({ onInsert }: ToolbarProps) {
               setShowMermaidMenu(false);
               setShowMermaidMore(false);
               setShowImageLayoutMenu(false);
+              setShowSnippetMenu(false);
             }}
             aria-label="互动动效"
             data-tooltip="互动动效"
@@ -513,6 +543,28 @@ export function Toolbar({ onInsert }: ToolbarProps) {
           )}
         </div>
 
+        {onInsertSnippet &&
+          onOpenSnippetManager &&
+          onSaveSelectionAsSnippet && (
+            <SnippetDropdown
+              open={showSnippetMenu}
+              onToggle={() => {
+                setShowSnippetMenu((prev) => !prev);
+                setShowHeadingMenu(false);
+                setShowListMenu(false);
+                setShowMermaidMenu(false);
+                setShowMermaidMore(false);
+                setShowImageLayoutMenu(false);
+                setShowMotionMenu(false);
+              }}
+              onClose={() => setShowSnippetMenu(false)}
+              onInsertSnippet={onInsertSnippet}
+              onSaveSelectionAsSnippet={onSaveSelectionAsSnippet}
+              onOpenManager={onOpenSnippetManager}
+              getSelectedText={getSelectedText ?? (() => "")}
+            />
+          )}
+
         <div className="md-toolbar-divider" />
 
         <button
@@ -550,6 +602,9 @@ export function Toolbar({ onInsert }: ToolbarProps) {
           onUpload={handleImageClick}
           onMermaidInsert={handleMermaidInsert}
           onOpenMotionModal={() => setShowMotionModal(true)}
+          onOpenSnippetManager={
+            onOpenSnippetManager ? () => onOpenSnippetManager() : undefined
+          }
           linkToFootnote={linkToFootnote}
           tableWrap={tableWrap}
           onToggleLinkToFootnote={toggleLinkToFootnote}
@@ -558,11 +613,21 @@ export function Toolbar({ onInsert }: ToolbarProps) {
       )}
 
       {showMotionModal && (
-        <SvgMotionModal
-          open={showMotionModal}
-          onClose={() => setShowMotionModal(false)}
-          onInsertMarkdown={(mdBlock) => onInsert(mdBlock, "", "")}
-        />
+        <Suspense fallback={null}>
+          <SvgMotionModal
+            open={showMotionModal}
+            onClose={() => setShowMotionModal(false)}
+            onInsertMarkdown={(mdBlock) => onInsert(mdBlock, "", "")}
+            onSaveAsSnippet={
+              onSaveMotionAsSnippet
+                ? (mdBlock, defaultName) => {
+                    setShowMotionModal(false);
+                    onSaveMotionAsSnippet(mdBlock, defaultName);
+                  }
+                : undefined
+            }
+          />
+        </Suspense>
       )}
 
       <input

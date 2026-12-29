@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  Blocks,
   Image,
   ListEnd,
   Loader2,
@@ -29,6 +30,7 @@ interface ToolbarCompactMenuProps {
   onUpload: () => void;
   onMermaidInsert: (code: string) => void;
   onOpenMotionModal: () => void;
+  onOpenSnippetManager?: () => void;
   linkToFootnote: boolean;
   tableWrap: boolean;
   onToggleLinkToFootnote: () => void;
@@ -41,6 +43,7 @@ export function ToolbarCompactMenu({
   onUpload,
   onMermaidInsert,
   onOpenMotionModal,
+  onOpenSnippetManager,
   linkToFootnote,
   tableWrap,
   onToggleLinkToFootnote,
@@ -179,6 +182,22 @@ export function ToolbarCompactMenu({
               <span>{template.label}</span>
             </button>
           ))}
+          {onOpenSnippetManager && (
+            <>
+              <div className="toolbar-compact-divider" />
+              <button
+                type="button"
+                className="md-toolbar-dropdown-item"
+                onClick={() => {
+                  onOpenSnippetManager();
+                  close();
+                }}
+              >
+                <Blocks size={14} />
+                <span>管理片段…</span>
+              </button>
+            </>
+          )}
           <div className="toolbar-compact-divider" />
           <button
             type="button"

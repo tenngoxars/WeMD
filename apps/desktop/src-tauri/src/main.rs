@@ -124,6 +124,8 @@ fn main() {
             folders::folder_delete,
             files::theme_read,
             files::theme_write,
+            files::snippet_read,
+            files::snippet_write,
             clipboard::clipboard_write_html,
             clipboard::clipboard_write_text,
             clipboard::clipboard_read_image,

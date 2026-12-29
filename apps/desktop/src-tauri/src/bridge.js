@@ -280,6 +280,8 @@
       onMenuSwitchWorkspace: (callback) => on("menu:switch-workspace", callback),
       readThemes: () => invoke("theme_read"),
       writeThemes: (content) => invoke("theme_write", { content }),
+      readSnippets: () => invoke("snippet_read"),
+      writeSnippets: (content) => invoke("snippet_write", { content }),
       removeAllListeners: () => FS_CHANNELS.forEach((channel) => listeners[channel]?.clear()),
     },
     window: {

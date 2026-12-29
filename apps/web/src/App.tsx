@@ -11,7 +11,6 @@ import {
 import { useFileSystem } from "./hooks/useFileSystem";
 import { useMobileView } from "./hooks/useMobileView";
 import { MobileToolbar } from "./components/common/MobileToolbar";
-import { ExportLongImageDialog } from "./components/Export/ExportLongImageDialog";
 import { useEditorStore } from "./store/editorStore";
 import "./styles/global.css";
 import "./App.css";
@@ -45,10 +44,17 @@ const MigrationHintModal = lazy(() =>
     default: m.MigrationHintModal,
   })),
 );
+const ExportLongImageDialog = lazy(() =>
+  import("./components/Export/ExportLongImageDialog").then((m) => ({
+    default: m.ExportLongImageDialog,
+  })),
+);
 import { MobileThemeSelector } from "./components/Theme/MobileThemeSelector";
 import { WorkspaceThemeMergePrompt } from "./components/Theme/WorkspaceThemeMergePrompt";
 import { useThemeStore } from "./store/themeStore";
 import { createWorkspaceThemeBackend } from "./services/theme/themeStorageBackend";
+import { useSnippetStore } from "./store/snippetStore";
+import { createWorkspaceSnippetBackend } from "./services/snippets/snippetStorageBackend";
 
 function App() {
   const { workspacePath, saveFile } = useFileSystem({ enableEffects: true });
@@ -68,7 +74,7 @@ function App() {
   const [showThemePanel, setShowThemePanel] = useState(false);
   const [showExportImage, setShowExportImage] = useState(false);
 
-  // 自定义主题真源在工作区文件夹，副作用单点启用
+  // 自定义主题与内容片段真源在工作区文件夹，副作用单点启用
   useEffect(() => {
     const backend = createWorkspaceThemeBackend({
       storageType,
@@ -79,6 +85,16 @@ function App() {
     const themeStore = useThemeStore.getState();
     themeStore.setWorkspaceThemeBackend(backend);
     if (backend) void themeStore.loadWorkspaceThemes();
+
+    const snippetBackend = createWorkspaceSnippetBackend({
+      storageType,
+      storageReady: ready,
+      adapter,
+      workspacePath,
+    });
+    const snippetStore = useSnippetStore.getState();
+    snippetStore.setWorkspaceBackend(snippetBackend);
+    if (snippetBackend) void snippetStore.loadWorkspaceSnippets();
   }, [adapter, ready, storageType, workspacePath, workspaceRevision]);
 
   // 全局保存快捷键（统一监听器）
@@ -336,10 +352,14 @@ function App() {
         />
       )}
 
-      <ExportLongImageDialog
-        open={showExportImage}
-        onClose={() => setShowExportImage(false)}
-      />
+      {showExportImage && (
+        <Suspense fallback={null}>
+          <ExportLongImageDialog
+            open={showExportImage}
+            onClose={() => setShowExportImage(false)}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

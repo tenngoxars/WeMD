@@ -79,6 +79,14 @@ export interface DesktopBridge {
     writeThemes: (
       content: string,
     ) => Promise<{ success: boolean; error?: string }>;
+    readSnippets: () => Promise<{
+      success: boolean;
+      content?: string | null;
+      error?: string;
+    }>;
+    writeSnippets: (
+      content: string,
+    ) => Promise<{ success: boolean; error?: string }>;
     onRefresh: (callback: () => void) => unknown;
     removeRefreshListener: (handler: unknown) => void;
     onMenuNewFile: (callback: () => void) => unknown;

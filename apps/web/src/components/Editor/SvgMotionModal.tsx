@@ -35,6 +35,7 @@ interface SvgMotionModalProps {
   initialTab?: SvgMotionTab;
   onClose: () => void;
   onInsertMarkdown: (markdownBlock: string) => void;
+  onSaveAsSnippet?: (markdownBlock: string, defaultName: string) => void;
 }
 
 const TABS: ReadonlyArray<readonly [SvgMotionTab, string]> = [
@@ -109,6 +110,7 @@ export function SvgMotionModal({
   initialTab = "expand",
   onClose,
   onInsertMarkdown,
+  onSaveAsSnippet,
 }: SvgMotionModalProps) {
   const [tab, setTab] = useState<SvgMotionTab>(initialTab);
   const [expand, setExpand] = useState<ExpandFormState>(DEFAULT_EXPAND);
@@ -177,16 +179,17 @@ export function SvgMotionModal({
     }
   };
 
+  const buildCurrentMarkdown = () =>
+    tab === "expand"
+      ? serializeExpandMarkdown(expand)
+      : tab === "switch"
+        ? serializeSwitchMarkdown(switcher)
+        : tab === "quiz"
+          ? serializeQuizMarkdown(quiz)
+          : serializeFlipMarkdown(flip);
+
   const handleInsert = () => {
-    const md =
-      tab === "expand"
-        ? serializeExpandMarkdown(expand)
-        : tab === "switch"
-          ? serializeSwitchMarkdown(switcher)
-          : tab === "quiz"
-            ? serializeQuizMarkdown(quiz)
-            : serializeFlipMarkdown(flip);
-    onInsertMarkdown(md);
+    onInsertMarkdown(buildCurrentMarkdown());
     onClose();
   };
 
@@ -283,6 +286,19 @@ export function SvgMotionModal({
         >
           取消
         </button>
+        {onSaveAsSnippet && (
+          <button
+            type="button"
+            className="svg-motion-btn-ghost"
+            onClick={() => {
+              const tabLabel =
+                TABS.find(([id]) => id === tab)?.[1] ?? "互动动效";
+              onSaveAsSnippet(buildCurrentMarkdown(), tabLabel);
+            }}
+          >
+            存为片段
+          </button>
+        )}
         <button
           type="button"
           className="svg-motion-btn-primary"

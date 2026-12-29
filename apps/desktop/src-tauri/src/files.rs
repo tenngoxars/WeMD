@@ -300,6 +300,34 @@ pub fn theme_write(content: String, state: State<Workspace>) -> Value {
     }
 }
 
+#[tauri::command]
+pub fn snippet_read(state: State<Workspace>) -> Value {
+    let Some(root) = state.get() else {
+        return fail("No workspace selected");
+    };
+    match fs::read_to_string(workspace::snippet_file(&root)) {
+        Ok(content) => json!({ "success": true, "content": content }),
+        Err(e) if e.kind() == ErrorKind::NotFound => json!({ "success": true, "content": null }),
+        Err(e) => fail(e),
+    }
+}
+
+#[tauri::command]
+pub fn snippet_write(content: String, state: State<Workspace>) -> Value {
+    let Some(root) = state.get() else {
+        return fail("No workspace selected");
+    };
+    let file = workspace::snippet_file(&root);
+    let written = file
+        .parent()
+        .map_or(Ok(()), fs::create_dir_all)
+        .and_then(|_| fs::write(&file, content));
+    match written {
+        Ok(()) => ok(),
+        Err(e) => fail(e),
+    }
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;

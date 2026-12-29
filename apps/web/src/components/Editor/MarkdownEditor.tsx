@@ -1,4 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { ImageUp, Loader2 } from "lucide-react";
 import { EditorView, minimalSetup } from "codemirror";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
@@ -19,6 +27,13 @@ import { useLocalImageUpload } from "../../hooks/useLocalImageUpload";
 import { useEditorStore } from "../../store/editorStore";
 import { AiRewriteLauncher } from "./AiRewrite/AiRewriteLauncher";
 import { useAiRewrite } from "./AiRewrite/useAiRewrite";
+import { SlashSnippetMenu } from "./Snippets/SlashSnippetMenu";
+import type { SnippetInitialDraft } from "./Snippets/SnippetModal";
+import { useSlashSnippet } from "./Snippets/useSlashSnippet";
+
+const SnippetModal = lazy(() =>
+  import("./Snippets/SnippetModal").then((m) => ({ default: m.SnippetModal })),
+);
 import {
   useAiPanelStore,
   type EditorTextActions,
@@ -73,6 +88,28 @@ export function MarkdownEditor({
     uploadLocalImages,
   } = useLocalImageUpload({ saveFile: onSaveFile });
   const aiRewrite = useAiRewrite(viewRef);
+  const [snippetModalOpen, setSnippetModalOpen] = useState(false);
+  const [snippetEditId, setSnippetEditId] = useState<string | undefined>(
+    undefined,
+  );
+  const [snippetDraft, setSnippetDraft] = useState<SnippetInitialDraft | null>(
+    null,
+  );
+
+  const openSnippetManager = useCallback(
+    (editId?: string, draft?: SnippetInitialDraft | null) => {
+      setSnippetEditId(editId);
+      setSnippetDraft(draft ?? null);
+      setSnippetModalOpen(true);
+    },
+    [],
+  );
+
+  const slashSnippet = useSlashSnippet({
+    viewRef,
+    onCreateFromSlash: (initialName) =>
+      openSnippetManager(undefined, { name: initialName, content: "" }),
+  });
   const fixAnchorsRef = useRef(
     new Map<string, { range: TextRange; applied: string; original: string }>(),
   );
@@ -101,6 +138,8 @@ export function MarkdownEditor({
       doc: currentContent,
       extensions: [
         minimalSetup,
+        // 斜杠菜单键位需位于 customKeymap（含 indentWithTab）之前，保证菜单打开时 Tab 优先确认插入
+        slashSnippet.extension,
         customKeymap,
         markdown({
           base: markdownLanguage,
@@ -418,6 +457,31 @@ export function MarkdownEditor({
     view.focus();
   };
 
+  const getSelectedText = useCallback(() => {
+    const view = viewRef.current;
+    if (!view) return "";
+    const sel = view.state.selection.main;
+    return view.state.doc.sliceString(sel.from, sel.to);
+  }, []);
+
+  const handleSaveSelectionAsSnippet = useCallback(() => {
+    const selected = getSelectedText();
+    openSnippetManager(undefined, {
+      name: selected.trim() ? "选中片段" : "新片段",
+      content: selected,
+    });
+  }, [getSelectedText, openSnippetManager]);
+
+  const handleSaveMotionAsSnippet = useCallback(
+    (markdownBlock: string, defaultName: string) => {
+      openSnippetManager(undefined, {
+        name: defaultName,
+        content: markdownBlock,
+      });
+    },
+    [openSnippetManager],
+  );
+
   const showLocalImageUploadButton =
     canUploadLocalImages && (localImageCount > 0 || uploadingLocalImages);
   const localImageUploadLabel = uploadingLocalImages
@@ -451,7 +515,14 @@ export function MarkdownEditor({
           </button>
         )}
       </div>
-      <Toolbar onInsert={handleInsert} />
+      <Toolbar
+        onInsert={handleInsert}
+        onInsertSnippet={slashSnippet.insertSnippet}
+        onSaveSelectionAsSnippet={handleSaveSelectionAsSnippet}
+        onOpenSnippetManager={(editId) => openSnippetManager(editId)}
+        onSaveMotionAsSnippet={handleSaveMotionAsSnippet}
+        getSelectedText={getSelectedText}
+      />
       {showSearch && viewRef.current && (
         <SearchPanel
           view={viewRef.current}
@@ -461,6 +532,29 @@ export function MarkdownEditor({
       <div className="editor-body-wrapper">
         <div ref={editorRef} className="editor-container" />
       </div>
+      <SlashSnippetMenu
+        anchor={slashSnippet.anchor}
+        snippets={slashSnippet.filteredSnippets}
+        activeIndex={slashSnippet.activeIndex}
+        onActiveIndexChange={slashSnippet.setActiveIndex}
+        onSelect={slashSnippet.selectFromSlash}
+        onCreateNew={slashSnippet.createFromSlash}
+      />
+      {snippetModalOpen && (
+        <Suspense fallback={null}>
+          <SnippetModal
+            open={snippetModalOpen}
+            initialSelectedId={snippetEditId}
+            initialDraft={snippetDraft}
+            onClose={() => {
+              setSnippetModalOpen(false);
+              setSnippetEditId(undefined);
+              setSnippetDraft(null);
+            }}
+            onInsertSnippet={slashSnippet.insertSnippet}
+          />
+        </Suspense>
+      )}
       <AiRewriteLauncher
         anchor={aiRewrite.anchor}
         target={aiRewrite.target}

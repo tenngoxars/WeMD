@@ -99,6 +99,7 @@ mod tests {
         assert!(should_refresh(rel("gone"), false, false));
         assert!(!should_refresh(rel("notes.txt"), true, false));
         assert!(!should_refresh(rel(".wemd/themes.json"), true, false));
+        assert!(!should_refresh(rel(".wemd/snippets.json"), true, false));
         assert!(!should_refresh(rel("sub/.git/x.md"), true, false));
         assert!(!should_refresh(rel(""), true, true));
     }

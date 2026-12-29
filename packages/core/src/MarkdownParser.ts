@@ -34,6 +34,7 @@ import markdownItTaskLists from "markdown-it-task-lists";
 import markdownItCheckboxEmoji from "./plugins/markdown-it-checkbox-emoji";
 import markdownItAttributePolicy from "./plugins/markdown-it-attribute-policy";
 import markdownItSourcePosition from "./plugins/markdown-it-source-position";
+import markdownItArticleVars from "./plugins/markdown-it-article-vars";
 
 import highlightjs from "./utils/langHighlight";
 
@@ -130,7 +131,8 @@ export const createMarkdownParser = (options: MarkdownParserOptions = {}) => {
       label: true,
       labelAfter: true,
     })
-    .use(markdownItCheckboxEmoji);
+    .use(markdownItCheckboxEmoji)
+    .use(markdownItArticleVars);
 
   if (options.includeSourcePosition) {
     markdownParser.use(markdownItSourcePosition);
