@@ -54,6 +54,8 @@ export interface StreamChatOptions {
   onDelta?: (delta: string) => void;
   /** 推理模型的思考增量，仅用于展示进度，不计入结果 */
   onReasoning?: (delta: string) => void;
+  /** 是否保留模型思考能力（默认 false，走快速非思考模式） */
+  allowThinking?: boolean;
   /** 当无路径根域名自动回退到 /v1 成功时通知调用方同步修正 Base URL */
   onResolvedBaseUrl?: (baseUrl: string) => void;
   fetchImpl?: typeof fetch;
@@ -172,6 +174,7 @@ export async function streamChatCompletion(
     messages,
     signal,
     temperature = DEFAULT_TEMPERATURE,
+    allowThinking = false,
     onDelta,
     onReasoning,
     onResolvedBaseUrl,
@@ -198,21 +201,26 @@ export async function streamChatCompletion(
     headers.Authorization = `Bearer ${apiKey}`;
   }
 
-  const bodyPayload = JSON.stringify({
+  const extras = allowThinking ? {} : buildProviderExtras(config);
+  const hasExtras = Object.keys(extras).length > 0;
+  const baseBody = {
     model: config.model.trim(),
     messages,
     temperature,
     stream: true,
-    ...buildProviderExtras(config),
-  });
+  };
+  const bodyPayload = JSON.stringify({ ...baseBody, ...extras });
 
   const transport = resolveAiFetch(fetchImpl);
-  const sendRequest = async (url: string): Promise<Response> => {
+  const sendRequest = async (
+    url: string,
+    payload: string = bodyPayload,
+  ): Promise<Response> => {
     try {
       return await transport.fetch(url, {
         method: "POST",
         headers,
-        body: bodyPayload,
+        body: payload,
         signal,
       });
     } catch (error) {
@@ -223,13 +231,13 @@ export async function streamChatCompletion(
     }
   };
 
-  let response = await sendRequest(resolveChatCompletionsUrl(config.baseUrl));
+  let activeUrl = resolveChatCompletionsUrl(config.baseUrl);
+  let response = await sendRequest(activeUrl);
 
   if (shouldFallbackChatToV1(response) && isBareOriginUrl(config.baseUrl)) {
     const v1BaseUrl = appendV1Path(config.baseUrl);
-    const fallbackResponse = await sendRequest(
-      resolveChatCompletionsUrl(v1BaseUrl),
-    );
+    const v1Url = resolveChatCompletionsUrl(v1BaseUrl);
+    const fallbackResponse = await sendRequest(v1Url);
     const useFallback =
       (fallbackResponse.ok &&
         !isHtmlContent("", getResponseContentType(fallbackResponse))) ||
@@ -241,9 +249,24 @@ export async function streamChatCompletion(
         onResolvedBaseUrl?.(v1BaseUrl);
       }
       void response.body?.cancel?.().catch(() => {});
+      activeUrl = v1Url;
       response = fallbackResponse;
     } else {
       void fallbackResponse.body?.cancel?.().catch(() => {});
+    }
+  }
+
+  // 部分中转或特定模型不认关闭思考参数（返回 400/422），去掉 extras 自动重试一次避免误杀
+  if (hasExtras && (response.status === 400 || response.status === 422)) {
+    const retryResponse = await sendRequest(
+      activeUrl,
+      JSON.stringify(baseBody),
+    );
+    if (retryResponse.ok) {
+      void response.body?.cancel?.().catch(() => {});
+      response = retryResponse;
+    } else {
+      void retryResponse.body?.cancel?.().catch(() => {});
     }
   }
 

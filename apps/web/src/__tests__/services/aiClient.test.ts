@@ -190,7 +190,7 @@ describe("失败分类", () => {
       "auth",
     );
     expect(error.status).toBe(401);
-    expect(error.message).toContain("AI 优化");
+    expect(error.message).toContain("AI 设置");
     expect(error.message).toContain("bad key");
   });
 

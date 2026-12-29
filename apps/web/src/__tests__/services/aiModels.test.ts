@@ -467,4 +467,25 @@ describe("桌面端受控 AI 代理接入", () => {
     expect((caught as AiRequestError).message).toContain("connection refused");
     expect((caught as AiRequestError).message).not.toContain("CORS");
   });
+
+  it("浏览器端默认 fetch 不把 transport 对象作为 this 传入，避免原生 Illegal invocation", async () => {
+    delete window.wemdDesktop;
+    const strictFetch = vi.fn(function (this: unknown) {
+      if (this !== undefined && this !== globalThis) {
+        throw new TypeError(
+          "Failed to execute 'fetch' on 'Window': Illegal invocation",
+        );
+      }
+      return Promise.resolve(
+        jsonResponse({ data: [{ id: "DeepSeek-V4-Flash" }] }),
+      );
+    });
+    vi.stubGlobal("fetch", strictFetch);
+    try {
+      const models = await fetchModels({ config: customConfig });
+      expect(models).toEqual(["DeepSeek-V4-Flash"]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });

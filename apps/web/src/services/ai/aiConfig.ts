@@ -285,14 +285,25 @@ function disableThinkingParams(config: AiConfig): Record<string, unknown> {
     case "qwen":
       return { enable_thinking: false };
 
-    // effort:"none" 在 mandatory 推理模型上会出错，exclude 各模型都安全
+    // 真正关闭思考以省掉等待与费用；强制推理模型若 400/422 拒收，由 aiClient 自动去参重试
     case "openrouter":
-      return { reasoning: { exclude: true } };
+      return { reasoning: { enabled: false } };
 
     case "moonshot":
       return /^kimi-k2\.(5|6)/.test(model)
         ? { thinking: { type: "disabled" } }
         : {};
+
+    case "moark":
+      // 强制思考模型（含 thinking / r1）不传关闭参数；主流可切换模型按家族关闭思考，防百秒长思考
+      if (/(?:thinking|-r1\b)/.test(model)) return {};
+      if (/^(?:deepseek-v|glm-|kimi-k)/.test(model)) {
+        return { thinking: { type: "disabled" } };
+      }
+      if (/^qwen/.test(model)) {
+        return { enable_thinking: false };
+      }
+      return {};
 
     case "openai":
       return /^gpt-5\.[1-9]/.test(model) ? { reasoning_effort: "none" } : {};

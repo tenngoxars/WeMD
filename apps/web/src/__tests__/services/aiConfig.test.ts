@@ -256,13 +256,34 @@ describe("服务商专属参数", () => {
     expect(openai("o3-mini")).toEqual({});
   });
 
-  it("通义千问复用 enable_thinking，OpenRouter 用 reasoning.exclude", () => {
+  it("通义千问复用 enable_thinking，OpenRouter 用 reasoning.enabled=false，模力方舟按模型家族关闭思考", () => {
     expect(
       buildProviderExtras({ ...completeConfig, provider: "qwen" }),
     ).toEqual({ enable_thinking: false });
     expect(
       buildProviderExtras({ ...completeConfig, provider: "openrouter" }),
-    ).toEqual({ reasoning: { exclude: true } });
+    ).toEqual({ reasoning: { enabled: false } });
+    expect(
+      buildProviderExtras({
+        ...completeConfig,
+        provider: "moark",
+        model: "DeepSeek-V4-Flash",
+      }),
+    ).toEqual({ thinking: { type: "disabled" } });
+    expect(
+      buildProviderExtras({
+        ...completeConfig,
+        provider: "moark",
+        model: "Qwen3-32B",
+      }),
+    ).toEqual({ enable_thinking: false });
+    expect(
+      buildProviderExtras({
+        ...completeConfig,
+        provider: "moark",
+        model: "DeepSeek-R1",
+      }),
+    ).toEqual({});
   });
 
   it("自定义端点不下发任何专属参数", () => {

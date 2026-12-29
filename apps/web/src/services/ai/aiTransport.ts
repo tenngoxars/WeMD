@@ -33,13 +33,20 @@ export interface AiTransport {
 
 export function resolveAiFetch(fetchImpl?: typeof fetch): AiTransport {
   if (fetchImpl) {
-    return { fetch: fetchImpl, isDesktopProxy: false };
+    return {
+      fetch: (...args) => fetchImpl(...args),
+      isDesktopProxy: false,
+    };
   }
   const desktopFetch = getDesktop()?.ai?.fetch;
   if (desktopFetch) {
     return { fetch: desktopFetch, isDesktopProxy: true };
   }
-  return { fetch, isDesktopProxy: false };
+  return {
+    // 浏览器原生 fetch 挂在普通对象上以 transport.fetch() 调用会因 this !== window 抛 Illegal invocation
+    fetch: (...args) => globalThis.fetch(...args),
+    isDesktopProxy: false,
+  };
 }
 
 export function isAbortError(error: unknown): boolean {
@@ -105,7 +112,7 @@ export function describeHttpFailure(
   if (status === 401 || status === 403) {
     return new AiRequestError(
       "auth",
-      `API Key 无效或没有权限，请在「AI 优化」设置中更新${suffix}`,
+      `API Key 无效或没有权限，请在「AI 设置」中更新${suffix}`,
       status,
     );
   }
@@ -125,7 +132,7 @@ export function describeHttpFailure(
   }
   return new AiRequestError(
     "bad_request",
-    `请求被拒绝（HTTP ${status}），通常是模型名称不正确，请在「AI 优化」设置中确认${suffix}`,
+    `请求被拒绝（HTTP ${status}），通常是模型名称不正确，请在「AI 设置」中确认${suffix}`,
     status,
   );
 }
