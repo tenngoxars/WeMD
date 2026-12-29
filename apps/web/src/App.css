@@ -30,10 +30,6 @@
   position: relative;
 }
 
-.app-main--no-history {
-  grid-template-columns: 1fr;
-}
-
 .history-pane {
   position: relative;
   overflow: hidden;

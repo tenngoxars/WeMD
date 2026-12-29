@@ -6,6 +6,7 @@ import { AiRequestError, fetchModels } from "../../services/ai/aiClient";
 import { validateBaseUrl, type AiConfig } from "../../services/ai/aiConfig";
 import { PixelLoader } from "../common";
 import { computeDropdownBox, type DropdownBox } from "./dropdownBox";
+import { useClickOutside } from "../../hooks/useClickOutside";
 
 type ListState =
   | { name: "idle" }
@@ -84,23 +85,9 @@ export function AiModelField({
     };
   }, [open]);
 
-  useEffect(() => {
-    if (!open) return;
-    const handlePointerDown = (event: MouseEvent) => {
-      const insideRoot = rootRef.current?.contains(event.target as Node);
-      const insideList = listRef.current?.contains(event.target as Node);
-      if (!insideRoot && !insideList) setOpen(false);
-    };
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("mousedown", handlePointerDown);
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", handlePointerDown);
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [open]);
+  useClickOutside([rootRef, listRef], open, () => setOpen(false), {
+    escape: true,
+  });
 
   const load = async () => {
     const baseUrlError = validateBaseUrl(config.baseUrl);

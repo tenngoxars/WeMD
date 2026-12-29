@@ -5,6 +5,7 @@ import { useThemeStore } from "../../store/themeStore";
 import { isThemeSelectable } from "../../store/themes/builtInThemes";
 import { useHistoryStore } from "../../store/historyStore";
 import { useUITheme } from "../../hooks/useUITheme";
+import { useClickOutside } from "../../hooks/useClickOutside";
 import { platformActions } from "../../lib/platformAdapter";
 import {
   type DesignerInspectTarget,
@@ -316,32 +317,14 @@ export function ThemePanel({ open, onClose }: ThemePanelProps) {
     [],
   );
 
-  useEffect(() => {
-    if (!exportMenuOpen) return;
-
-    const handleOutsideClick = (event: MouseEvent) => {
-      if (
-        exportMenuRef.current &&
-        !exportMenuRef.current.contains(event.target as Node)
-      ) {
-        setExportMenuOpen(false);
-      }
-    };
-
-    const handleEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setExportMenuOpen(false);
-      }
-    };
-
-    document.addEventListener("mousedown", handleOutsideClick);
-    document.addEventListener("keydown", handleEscape);
-
-    return () => {
-      document.removeEventListener("mousedown", handleOutsideClick);
-      document.removeEventListener("keydown", handleEscape);
-    };
-  }, [exportMenuOpen]);
+  useClickOutside(
+    exportMenuRef,
+    exportMenuOpen,
+    () => setExportMenuOpen(false),
+    {
+      escape: true,
+    },
+  );
 
   const handleSave = async (): Promise<boolean> => {
     if (isCreating) {

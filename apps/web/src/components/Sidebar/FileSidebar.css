@@ -507,8 +507,7 @@
   font-size: 11px;
 }
 
-.fs-empty,
-.fs-load-more {
+.fs-empty {
   padding: 24px 12px;
   color: var(--text-tertiary);
   font-size: 12px;

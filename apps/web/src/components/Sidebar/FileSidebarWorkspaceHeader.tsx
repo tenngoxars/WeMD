@@ -13,6 +13,7 @@ import {
   useSidebarState,
 } from "./useSidebarState";
 import type { SortMode } from "./sortUtils";
+import { useClickOutside } from "../../hooks/useClickOutside";
 
 const SORT_OPTIONS: { value: SortMode; label: string }[] = [
   { value: "recent", label: "最近编辑" },
@@ -35,27 +36,14 @@ export function FileSidebarWorkspaceHeader({
     if (state.menuOpen) setShowSortMenu(false);
   }, [state.menuOpen]);
 
-  useEffect(() => {
-    if (!showSortMenu) return;
-    const handleClick = (event: MouseEvent) => {
-      if (
-        sortMenuRef.current?.contains(event.target as Node) ||
-        sortBtnRef.current?.contains(event.target as Node)
-      ) {
-        return;
-      }
-      setShowSortMenu(false);
-    };
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setShowSortMenu(false);
-    };
-    document.addEventListener("mousedown", handleClick);
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", handleClick);
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [showSortMenu]);
+  useClickOutside(
+    [sortMenuRef, sortBtnRef],
+    showSortMenu,
+    () => setShowSortMenu(false),
+    {
+      escape: true,
+    },
+  );
 
   const toggleAllLabel = state.allFoldersCollapsed ? "全部展开" : "全部折叠";
 

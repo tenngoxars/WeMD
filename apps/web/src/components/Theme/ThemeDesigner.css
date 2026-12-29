@@ -666,21 +666,3 @@
   outline: none;
   border-color: var(--accent-primary);
 }
-
-.confirm-btn {
-  width: 100%;
-  height: 28px;
-  background: var(--accent-primary);
-  color: var(--on-accent);
-  border: none;
-  border-radius: 6px;
-  cursor: pointer;
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.confirm-btn:disabled {
-  background: var(--bg-tertiary);
-  color: var(--text-tertiary);
-  cursor: not-allowed;
-}

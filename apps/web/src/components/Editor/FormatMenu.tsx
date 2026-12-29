@@ -9,6 +9,7 @@ import toast from "react-hot-toast";
 import { formatMarkdown, type FormatOptions } from "@wemd/core";
 
 import { Switch } from "../common/Switch";
+import { useClickOutside } from "../../hooks/useClickOutside";
 import { useEditorStore } from "../../store/editorStore";
 import {
   getFormatOptions,
@@ -106,14 +107,7 @@ export function FormatMenu() {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (!open) return;
-    const close = (event: MouseEvent) => {
-      if (!ref.current?.contains(event.target as Node)) setOpen(false);
-    };
-    document.addEventListener("mousedown", close);
-    return () => document.removeEventListener("mousedown", close);
-  }, [open]);
+  useClickOutside(ref, open, () => setOpen(false));
 
   return (
     <div className="md-toolbar-dropdown-container" ref={ref}>

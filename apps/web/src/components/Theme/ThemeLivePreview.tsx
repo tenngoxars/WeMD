@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, memo } from "react";
-import mermaid from "mermaid";
 import katexCss from "katex/dist/katex.min.css?inline";
 import {
   createMarkdownParser,
@@ -19,6 +18,7 @@ import {
   getMermaidConfig,
   getThemedMermaidDiagram,
 } from "../../utils/mermaidConfig";
+import { loadMermaid } from "../../services/loadMermaid";
 
 // 主题预览用的示例 Markdown 内容（覆盖公式、任务列表、提示块、表格、代码、Mermaid 等）
 const PREVIEW_MARKDOWN = `# 一级标题示例
@@ -282,12 +282,15 @@ export const ThemeLivePreview = memo(function ThemeLivePreview({
       );
       if (blocks.length === 0) return;
 
+      const renderToken = ++mermaidRenderIdRef.current;
+      let mermaid: Awaited<ReturnType<typeof loadMermaid>>;
       try {
-        mermaid.initialize({ startOnLoad: false });
+        mermaid = await loadMermaid();
       } catch (e) {
         console.error("Mermaid initialization failed in preview:", e);
         return;
       }
+      if (mermaidRenderIdRef.current !== renderToken) return;
 
       const initConfig = getMermaidConfig(
         designerVariables
@@ -302,7 +305,6 @@ export const ThemeLivePreview = memo(function ThemeLivePreview({
             }
           : undefined,
       );
-      const renderToken = ++mermaidRenderIdRef.current;
 
       for (const [index, block] of blocks.entries()) {
         if (!block.dataset.mermaidRaw) {

@@ -172,21 +172,6 @@
   cursor: default;
 }
 
-.ai-result-text {
-  max-height: 208px;
-  padding: 4px 4px 8px;
-  overflow-y: auto;
-  color: var(--text-primary);
-  font-size: 13px;
-  line-height: 21px;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.ai-result-chunk {
-  animation: ai-chunk-in 320ms ease-out backwards;
-}
-
 @keyframes ai-chunk-in {
   from {
     opacity: 0;
@@ -301,7 +286,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ai-result-chunk,
   .ai-rewrite-anchor,
   .ai-rewrite-popover,
   .ai-action-list > li {

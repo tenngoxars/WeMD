@@ -15,6 +15,7 @@ import { useEditorStore } from "../../../store/editorStore";
 import { useHistoryStore } from "../../../store/historyStore";
 import { useThemeStore } from "../../../store/themeStore";
 import { useActiveArticleKey } from "../../../hooks/useActiveArticleKey";
+import { useClickOutside } from "../../../hooks/useClickOutside";
 import { AiTitlePanel } from "./AiTitlePanel";
 import "./AiOptimize.css";
 import {
@@ -70,27 +71,9 @@ export function AiOptimizeButtons() {
     setOpen(null);
   };
 
-  useEffect(() => {
-    if (!open) return;
-    const handlePointerDown = (event: MouseEvent) => {
-      const target = event.target as Node;
-      if (
-        !containerRef.current?.contains(target) &&
-        !titlePanelRef.current?.contains(target)
-      ) {
-        closeTitle();
-      }
-    };
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") closeTitle();
-    };
-    document.addEventListener("mousedown", handlePointerDown);
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", handlePointerDown);
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [open]);
+  useClickOutside([containerRef, titlePanelRef], Boolean(open), closeTitle, {
+    escape: true,
+  });
 
   useLayoutEffect(() => {
     if (open !== "title") {

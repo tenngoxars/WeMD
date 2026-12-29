@@ -170,14 +170,6 @@ a:hover {
   }
 }
 
-/* 工具类 */
-.gradient-text {
-  background: var(--accent-gradient);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-}
-
 .fs-title,
 .history-title {
   -webkit-text-fill-color: inherit;

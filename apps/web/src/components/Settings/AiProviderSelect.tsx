@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Check, ChevronDown, SlidersHorizontal } from "lucide-react";
+import { useClickOutside } from "../../hooks/useClickOutside";
 
 import { PROVIDER_LOGOS } from "./providerLogos";
 import {
@@ -37,23 +38,7 @@ export function AiProviderSelect({
   const rootRef = useRef<HTMLDivElement>(null);
   const selected = getProviderPreset(value);
 
-  useEffect(() => {
-    if (!open) return;
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
-    };
-    const handlePointerDown = (event: MouseEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
-    };
-
-    document.addEventListener("keydown", handleKeyDown);
-    document.addEventListener("mousedown", handlePointerDown);
-    return () => {
-      document.removeEventListener("keydown", handleKeyDown);
-      document.removeEventListener("mousedown", handlePointerDown);
-    };
-  }, [open]);
+  useClickOutside(rootRef, open, () => setOpen(false), { escape: true });
 
   return (
     <div className="ai-provider-select" ref={rootRef}>

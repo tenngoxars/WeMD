@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { HelpCircle, ExternalLink } from "lucide-react";
+import { useClickOutside } from "../../hooks/useClickOutside";
 import "./SyntaxHelpPopover.css";
 import {
   computeFloatingPanelBox,
@@ -37,25 +38,7 @@ export function SyntaxHelpPopover() {
   const panelRef = useRef<HTMLDivElement>(null);
   const [panelBox, setPanelBox] = useState<FloatingPanelBox | null>(null);
 
-  // 点击外部关闭
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      const target = event.target as Node;
-      if (
-        !containerRef.current?.contains(target) &&
-        !panelRef.current?.contains(target)
-      ) {
-        setIsOpen(false);
-      }
-    };
-
-    if (isOpen) {
-      document.addEventListener("mousedown", handleClickOutside);
-    }
-    return () => {
-      document.removeEventListener("mousedown", handleClickOutside);
-    };
-  }, [isOpen]);
+  useClickOutside([containerRef, panelRef], isOpen, () => setIsOpen(false));
 
   useLayoutEffect(() => {
     if (!isOpen) {

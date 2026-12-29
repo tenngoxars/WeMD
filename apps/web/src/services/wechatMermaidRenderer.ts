@@ -3,7 +3,7 @@
  * 将 Mermaid 代码块渲染为 PNG 图片，确保微信公众号兼容
  */
 
-import mermaid from "mermaid";
+import type { default as MermaidApi } from "mermaid";
 import { useThemeStore } from "../store/themeStore";
 import {
   getMermaidConfig,
@@ -42,6 +42,7 @@ const clonePlainConfig = <T>(value: T): T => {
 };
 
 const applyMermaidInitialize = (
+  mermaid: typeof MermaidApi,
   initConfig: ReturnType<typeof getMermaidConfig>,
 ) => {
   try {
@@ -55,7 +56,7 @@ const applyMermaidInitialize = (
       startOnLoad: false,
       ...initConfig,
       themeVariables: stripUndefined(initConfig.themeVariables),
-    } as Parameters<typeof mermaid.initialize>[0];
+    } as Parameters<typeof MermaidApi.initialize>[0];
 
     mermaid.initialize(sanitizedConfig);
   } catch (e) {
@@ -249,6 +250,7 @@ export const renderMermaidBlocks = async (
   const mermaidBlocks = Array.from(container.querySelectorAll("pre.mermaid"));
   if (mermaidBlocks.length === 0) return;
 
+  const { default: mermaid } = await import("mermaid");
   const designerVariables = getThemeInfo();
   const renderIdBase = `wemd-mermaid-${Date.now()}`;
 
@@ -257,7 +259,7 @@ export const renderMermaidBlocks = async (
   const previousMermaidConfig = clonePlainConfig(
     mermaid.mermaidAPI.getSiteConfig(),
   );
-  applyMermaidInitialize(initConfig);
+  applyMermaidInitialize(mermaid, initConfig);
   const renderHost = createHiddenRenderHost();
   document.body.appendChild(renderHost);
 

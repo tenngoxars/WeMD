@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { ChevronDown, Download, FileDown, ImageDown } from "lucide-react";
+import { useClickOutside } from "../../hooks/useClickOutside";
 
 interface HeaderExportMenuProps {
   onDownloadHtml: () => void;
@@ -14,23 +15,7 @@ export function HeaderExportMenu({
   const [open, setOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (!open) return;
-
-    const handleOutsideClick = (event: MouseEvent) => {
-      if (!menuRef.current?.contains(event.target as Node)) setOpen(false);
-    };
-    const handleEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
-    };
-
-    document.addEventListener("mousedown", handleOutsideClick);
-    document.addEventListener("keydown", handleEscape);
-    return () => {
-      document.removeEventListener("mousedown", handleOutsideClick);
-      document.removeEventListener("keydown", handleEscape);
-    };
-  }, [open]);
+  useClickOutside(menuRef, open, () => setOpen(false), { escape: true });
 
   return (
     <div className="header-export-menu" ref={menuRef}>

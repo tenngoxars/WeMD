@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState, useRef, useMemo } from "react";
-import mermaid from "mermaid";
 import { createMarkdownParser, processHtml } from "@wemd/core";
 import { useEditorStore } from "../../store/editorStore";
 import { useFileStore } from "../../store/fileStore";
@@ -20,6 +19,7 @@ import {
   getMermaidConfig,
   getThemedMermaidDiagram,
 } from "../../utils/mermaidConfig";
+import { loadMermaid } from "../../services/loadMermaid";
 import { renderTableBlocksForPreview } from "../../services/wechatTableRenderer";
 import { justifyImageRowsForPreview } from "../../services/imageLayoutJustify";
 import { resolveThemeAccentColor } from "../../utils/themeAccentColor";
@@ -191,14 +191,6 @@ export function MarkdownPreview({
   const mermaidConfigKey = useMemo(() => mermaidTheme, [mermaidTheme]);
 
   useEffect(() => {
-    try {
-      mermaid.initialize({ startOnLoad: false });
-    } catch (e) {
-      console.error("Mermaid initialization failed:", e);
-    }
-  }, []);
-
-  useEffect(() => {
     if (!previewRef.current || !html) return;
 
     const mermaidBlocks = Array.from(
@@ -207,8 +199,17 @@ export function MarkdownPreview({
     if (mermaidBlocks.length === 0) return;
     const renderToken = ++mermaidRenderIdRef.current;
 
-    // 延迟渲染以确保 DOM 更新完成
-    const timer = setTimeout(() => {
+    // 延迟渲染以确保 DOM 更新完成，并按需懒加载 mermaid 避免阻塞首屏
+    const timer = setTimeout(async () => {
+      let mermaid: Awaited<ReturnType<typeof loadMermaid>>;
+      try {
+        mermaid = await loadMermaid();
+      } catch (e) {
+        console.error("Mermaid initialization failed:", e);
+        return;
+      }
+      if (mermaidRenderIdRef.current !== renderToken) return;
+
       const initConfig = getMermaidConfig(designerVars);
 
       mermaidBlocks.forEach((block, index) => {
@@ -232,7 +233,10 @@ export function MarkdownPreview({
       });
     }, 100);
 
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      mermaidRenderIdRef.current += 1;
+    };
   }, [html, mermaidConfigKey, designerVars]);
 
   // 表格布局与发布偏好保持一致，开关变化时直接重排现有 DOM。
