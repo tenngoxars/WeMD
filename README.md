@@ -45,7 +45,7 @@
 - 选中一段文字改写：润色、精简、口语化、换语气，或输入自定义要求
 - 全文审阅：从开头、结构、节奏、表达和结尾五个方面给出修改建议
 - 起标题：按多个方向生成标题候选
-- 填入自己的 API Key 即可使用，请求从浏览器直接发到服务商，不经过 WeMD。支持 DeepSeek、Kimi、通义千问、硅基流动、模力方舟、OpenAI、OpenRouter 和自定义 OpenAI 兼容服务
+- 填入自己的 API Key 即可使用，请求从浏览器直接发到服务商，不经过 WeMD。支持 DeepSeek、Kimi、通义千问、硅基流动、模力方舟、OpenAI、OpenRouter、Atlas Cloud 和自定义 OpenAI 兼容服务
 
 **发布**
 
