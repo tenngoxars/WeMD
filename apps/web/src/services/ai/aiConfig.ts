@@ -6,6 +6,7 @@ export type AiProviderId =
   | "moark"
   | "openai"
   | "openrouter"
+  | "atlascloud"
   | "custom";
 
 export interface AiProviderPreset {
@@ -100,6 +101,15 @@ export const AI_PROVIDER_PRESETS: AiProviderPreset[] = [
     baseUrl: "https://openrouter.ai/api/v1",
     defaultModel: "deepseek/deepseek-v4-flash",
     apiKeyUrl: "https://openrouter.ai/keys",
+  },
+  {
+    id: "atlascloud",
+    label: "Atlas Cloud",
+    mark: "AC",
+    baseUrl: "https://api.atlascloud.ai/v1",
+    defaultModel: "deepseek-ai/deepseek-v4-flash",
+    apiKeyUrl:
+      "https://console.atlascloud.ai/api-keys?utm_source=github&utm_medium=link&utm_campaign=wemd",
   },
   {
     id: "custom",

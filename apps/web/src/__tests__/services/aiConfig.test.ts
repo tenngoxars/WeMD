@@ -130,6 +130,19 @@ describe("服务商预设", () => {
     expect(preset.baseUrl).toBe("https://api.moonshot.cn/v1");
     expect(getProviderPreset("custom").baseUrl).toBe("");
   });
+
+  it("Atlas Cloud 预设指向 OpenAI 兼容端点，不附带额外请求参数", () => {
+    const preset = getProviderPreset("atlascloud");
+    expect(preset.baseUrl).toBe("https://api.atlascloud.ai/v1");
+    expect(preset.defaultModel).toBe("deepseek-ai/deepseek-v4-flash");
+    expect(
+      buildProviderExtras({
+        ...completeConfig,
+        provider: "atlascloud",
+        model: preset.defaultModel,
+      }),
+    ).toEqual({});
+  });
 });
 
 describe("各服务商配置互相隔离", () => {
